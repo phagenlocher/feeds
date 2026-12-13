@@ -1,14 +1,7 @@
 # Rust / Cargo
 /target/
 **/*.rs.bk
-
-# Tauri
-gen/schemas/
-
-# Frontend
-node_modules/
-crates/feeds-app/ui/dist/
-crates/feeds-app/ui/.vite/
+/dist/
 
 # Local data
 *.db
@@ -23,3 +16,6 @@ scratch/
 
 # Editor
 .zed/
+
+# Python
+__pycache__/
