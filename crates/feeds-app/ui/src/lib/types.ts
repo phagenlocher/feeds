@@ -36,6 +36,11 @@ export interface UpdateReport {
   failures: UpdateFailure[];
 }
 
+export interface UpdateProgress {
+  done: number;
+  total: number;
+}
+
 export interface Discovered {
   url: string;
   title: string;

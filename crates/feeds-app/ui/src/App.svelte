@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { Channel, invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import {
@@ -17,6 +17,7 @@
     MatchSpan,
     Settings,
     UpdateFailure,
+    UpdateProgress,
     UpdateReport,
   } from "./lib/types";
 
@@ -36,6 +37,8 @@
   let matchSpans = new Map<string, MatchSpan[]>();
   let filterSeq = 0;
   let previewColors: Record<string, string> = {};
+  let updateProgress: UpdateProgress | null = null;
+  let updateEpoch = 0;
 
   let contextMenu:
     | { x: number; y: number; kind: "feed" | "entry"; node: FeedNode; entry?: Entry }
@@ -254,6 +257,28 @@
     }
   }
 
+  // Run a multi-feed update and feed its live progress into the status bar.
+  // The channel belongs to this invocation only; the epoch discards messages
+  // that arrive after the command has already resolved.
+  async function invokeUpdate(scheduled: boolean): Promise<UpdateReport> {
+    const epoch = ++updateEpoch;
+    const onProgress = new Channel<UpdateProgress>();
+    onProgress.onmessage = (p) => {
+      if (epoch === updateEpoch) updateProgress = p;
+    };
+    try {
+      return await invoke<UpdateReport>("update_feeds", {
+        scheduled,
+        onProgress,
+      });
+    } finally {
+      if (epoch === updateEpoch) {
+        updateEpoch += 1;
+        updateProgress = null;
+      }
+    }
+  }
+
   async function openEntry(node: FeedNode, entry: Entry) {
     if (!entry.read) {
       await invoke("set_entry_read", {
@@ -360,9 +385,7 @@
       return;
     }
     await run("Updating feeds…", async () => {
-      const report = await invoke<UpdateReport>("update_feeds", {
-        scheduled: false,
-      });
+      const report = await invokeUpdate(false);
       await refresh();
       setStatus(
         report.failed > 0
@@ -378,9 +401,7 @@
   async function updateOnStartup() {
     if (!(await invoke<boolean>("has_feeds"))) return;
     await run("Updating feeds…", async () => {
-      const report = await invoke<UpdateReport>("update_feeds", {
-        scheduled: true,
-      });
+      const report = await invokeUpdate(true);
       await refresh();
       if (report.failed > 0) setStatus(updateFailureMessage(report.failures));
       else if (report.updated > 0) setStatus("Feeds updated");
@@ -548,9 +569,7 @@
     await run("Importing feeds…", async () => {
       const xml = await invoke<string>("read_file", { path });
       const n = await invoke<number>("import_opml", { xml });
-      const report = await invoke<UpdateReport>("update_feeds", {
-        scheduled: false,
-      });
+      const report = await invokeUpdate(false);
       await refresh();
       setStatus(
         report.failed > 0
@@ -818,7 +837,11 @@
   </div>
 
   <div class="statusbar" class:busy>
-    <span>{busy ? status || "Working…" : status}</span>
+    <span
+      >{busy ? status || "Working…" : status}{updateProgress
+        ? ` (${updateProgress.done}/${updateProgress.total})`
+        : ""}</span
+    >
   </div>
 </div>
 

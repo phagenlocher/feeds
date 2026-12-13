@@ -271,6 +271,19 @@ impl Feeds {
         update::update_feeds(&self.store, &self.client, scheduled).await
     }
 
+    /// Update all feeds, optionally honouring the 60-minute schedule, and
+    /// report `(done, total)` as each feed finishes.
+    pub async fn update_feeds_with_progress<F>(
+        &self,
+        scheduled: bool,
+        progress: F,
+    ) -> Result<update::UpdateReport>
+    where
+        F: Fn(usize, usize) + Sync,
+    {
+        update::update_feeds_with_progress(&self.store, &self.client, scheduled, progress).await
+    }
+
     // ── OPML ───────────────────────────────────────────────────────────
 
     /// Export all feeds as an OPML document.

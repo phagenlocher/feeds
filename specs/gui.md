@@ -212,6 +212,16 @@ accelerators, because `+` has no accelerator code (it is Shift+`=`)
 reporting its own result
 **And** transient messages clear after 4 seconds
 
+**Scenario: a multi-feed update reports its progress**
+**Given** a multi-feed update is running over `y` feeds
+**When** `x` feeds have finished processing
+**Then** the status bar reads `Updating feeds… (x/y)`
+**And** the counter starts at `0/y`
+**And** `x` includes feeds that succeeded, failed or answered `304 Not Modified`
+**And** `y` is the number of feeds selected for this update run
+**And** the suffix disappears when the update finishes and the result message is
+shown
+
 **Scenario: a feed fails to update**
 **Given** `update_feeds` returns an `UpdateReport` with `failed` entries
 **When** the update finishes
@@ -287,7 +297,7 @@ Defined in `crates/feeds-app/src/commands.rs` and invoked from the frontend with
 | `prune_feed(feed, n)` | Keep the `n` most recent entries |
 | `discover_feeds(url)` | Run the discovery pipeline |
 | `update_feed(url)` | Fetch one feed |
-| `update_feeds(scheduled)` | Fetch feeds concurrently; with `scheduled = true`, only feeds whose `update_after` has passed |
+| `update_feeds(scheduled, onProgress)` | Fetch feeds concurrently; with `scheduled = true`, only feeds whose `update_after` has passed; sends `UpdateProgress { done, total }` on the channel as feeds finish |
 | `get_tag_keys` / `get_feed_tags` / `set_feed_tags` | Tag queries and updates |
 | `default_tag_colors(tags)` | Deterministic colors for tags without a stored one |
 | `rename_tag(old, new)` / `delete_tag(tag)` | Global tag operations |
@@ -300,6 +310,12 @@ Defined in `crates/feeds-app/src/commands.rs` and invoked from the frontend with
 
 Async commands (`discover_feeds`, `update_feed`, `update_feeds`) run on Tauri's
 async runtime.
+
+`update_feeds` receives a `tauri::ipc::Channel<UpdateProgress>` and forwards
+`feeds_core::update`'s progress callback to it. The channel is scoped to the
+invocation, so progress messages cannot leak into a later update. `App.svelte`
+renders the counter while the channel is active and clears it when the command
+resolves.
 
 ### Fuzzy matching
 

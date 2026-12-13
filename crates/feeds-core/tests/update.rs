@@ -127,3 +127,103 @@ async fn failed_feeds_are_counted_and_others_still_update() {
     assert_eq!(failure.title, "Broken Feed");
     assert!(failure.error.contains("http error"), "{}", failure.error);
 }
+
+#[tokio::test]
+async fn update_progress_reports_initial_and_completed_counts() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/a");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body(RSS);
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/b");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body(RSS);
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
+    feeds.add_feed(&server.url("/a")).unwrap();
+    feeds.add_feed(&server.url("/b")).unwrap();
+
+    let events = std::sync::Mutex::new(Vec::new());
+    let report = feeds
+        .update_feeds_with_progress(false, |done, total| {
+            events.lock().unwrap().push((done, total));
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(report.updated, 2);
+    let events = events.into_inner().unwrap();
+    assert_eq!(events.first(), Some(&(0, 2)));
+    assert_eq!(events.last(), Some(&(2, 2)));
+    assert_eq!(events.len(), 3);
+    assert!(
+        events
+            .windows(2)
+            .all(|pair| pair[0].1 == 2 && pair[1].0 > pair[0].0),
+        "{events:?}"
+    );
+}
+
+#[tokio::test]
+async fn update_progress_advances_past_failed_feeds() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/feed");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body(RSS);
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/broken");
+        then.status(500);
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
+    feeds.add_feed(&server.url("/feed")).unwrap();
+    feeds.add_feed(&server.url("/broken")).unwrap();
+
+    let events = std::sync::Mutex::new(Vec::new());
+    let report = feeds
+        .update_feeds_with_progress(false, |done, total| {
+            events.lock().unwrap().push((done, total));
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(report.failed, 1);
+    assert_eq!(events.into_inner().unwrap().last(), Some(&(2, 2)));
+}
+
+#[tokio::test]
+async fn update_progress_is_silent_when_no_feed_is_due() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/feed");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body(RSS);
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
+    feeds.add_feed(&server.url("/feed")).unwrap();
+    feeds.update_feeds(false).await.unwrap();
+
+    let events = std::sync::Mutex::new(Vec::new());
+    let report = feeds
+        .update_feeds_with_progress(true, |done, total| {
+            events.lock().unwrap().push((done, total));
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(report.updated, 0);
+    assert_eq!(events.into_inner().unwrap(), Vec::<(usize, usize)>::new());
+}

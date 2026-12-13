@@ -1,12 +1,23 @@
 //! Tauri commands exposed to the frontend.
 
 use feeds_core::{DiscoveredFeed, FeedNode, Settings, TagFilter};
+use serde::Serialize;
+use tauri::ipc::Channel;
 use tauri::State;
 
 use crate::state::AppState;
 
 fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
+}
+
+/// Progress payload sent while a multi-feed update is running.
+#[derive(Clone, Serialize)]
+pub struct UpdateProgress {
+    /// Feeds that have finished processing.
+    done: usize,
+    /// Feeds selected for this update run.
+    total: usize,
 }
 
 /// Return the whole tree (feeds + entries), optionally tag-filtered.
@@ -95,14 +106,21 @@ pub async fn update_feed(state: State<'_, AppState>, url: String) -> Result<(), 
     Ok(())
 }
 
-/// Update all feeds (optionally honouring the schedule).
+/// Update all feeds (optionally honouring the schedule), reporting progress
+/// through the `on_progress` channel.
 #[tauri::command]
 pub async fn update_feeds(
     state: State<'_, AppState>,
     scheduled: Option<bool>,
+    on_progress: Channel<UpdateProgress>,
 ) -> Result<feeds_core::update::UpdateReport, String> {
     let previous = state.set_busy(true);
-    let result = state.feeds.update_feeds(scheduled.unwrap_or(false)).await;
+    let result = state
+        .feeds
+        .update_feeds_with_progress(scheduled.unwrap_or(false), move |done, total| {
+            drop(on_progress.send(UpdateProgress { done, total }));
+        })
+        .await;
     state.set_busy(previous);
     result.map_err(err)
 }

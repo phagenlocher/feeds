@@ -167,6 +167,14 @@ HTTP status, or parsing fails
 **When** `update_feeds` runs
 **Then** that feed is skipped
 
+**Scenario: an update run reports progress**
+**Given** an `update_feeds_with_progress` run over `y` feeds
+**When** feeds finish
+**Then** the callback receives `(0, y)` before the first fetch
+**And** it receives `(x, y)` after each feed finishes, including feeds that
+failed or answered `304 Not Modified`
+**And** it is not invoked when no feed is eligible
+
 **Scenario: an update run reports its outcome**
 **Given** an `update_feeds` run
 **When** it finishes
@@ -387,7 +395,10 @@ tag's color lives in `tag_colors`.
 `update_feeds(scheduled)` selects URLs with `feeds_to_update` and returns the
 `UpdateReport`. The frontend triggers `update_feeds(scheduled: true)` once on
 startup, so every eligible feed gets its first update after the program
-launches.
+launches. `update_urls_with_progress` and `update_feeds_with_progress` take a
+`Fn(usize, usize) + Sync` callback and report `(done, total)` before and after
+the concurrent fetches; the Tauri command forwards those counts to the
+frontend through a channel.
 
 HTTP retries use `backon` (3 attempts in total: the initial request plus at
 most two retries, exponential 1–10 s).

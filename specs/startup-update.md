@@ -20,11 +20,21 @@ skipped, while feeds that have never been fetched (or are due) are updated.
 greater than zero (this includes feeds that answered `304 Not Modified`)
 **And** the message clears after 4 seconds
 
+**Scenario: the startup update reports progress**
+
+**Given** at least one feed is due at startup
+**When** the startup update runs
+**Then** the status bar reads `Updating feeds… (x/y)` while feeds are fetched
+**And** `y` is the number of due feeds
+**And** the counter reaches `y/y` even when some feeds fail
+**And** the suffix is cleared when the update finishes
+
 **Scenario: no feed is due on startup**
 
 **Given** every subscribed feed was updated less than 60 minutes ago
 **When** the main window mounts
 **Then** no feed is fetched
+**And** no progress is reported
 **And** the status bar shows no result message
 
 **Scenario: a feed fails to update**
@@ -50,8 +60,10 @@ greater than zero (this includes feeds that answered `304 Not Modified`)
 
 The startup update is a single `update_feeds(scheduled: true)` invocation from
 `App.svelte`, made after the first tree load. The frontend checks `has_feeds`
-first and skips the update entirely when nothing is subscribed. The 60-minute
-interval and the per-feed `update_after` value are written by
+first and skips the update entirely when nothing is subscribed. Progress is
+sent over the command's `Channel<UpdateProgress>`; because the channel is tied
+to that invocation, an update with no due feeds simply sends nothing. The
+60-minute interval and the per-feed `update_after` value are written by
 `feeds_core::store` (`apply_update` and `apply_not_modified`);
 `feeds_core::update` selects the feeds that are due. See
 [`rss-atom.md`](rss-atom.md).

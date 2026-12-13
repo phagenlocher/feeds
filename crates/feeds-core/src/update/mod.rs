@@ -1,5 +1,6 @@
 //! Feed update engine: conditional GET, parsing, de-duplication, scheduling.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use chrono::{Duration as ChronoDuration, Utc};
@@ -154,16 +155,43 @@ fn noop_outcome(url: &str, title: Option<String>, store: &Store) -> UpdateOutcom
 
 /// Update the given set of feeds concurrently.
 pub async fn update_urls(store: &Store, client: &Client, urls: Vec<String>) -> UpdateReport {
-    if urls.is_empty() {
+    update_urls_with_progress(store, client, urls, |_, _| {}).await
+}
+
+/// Update the given set of feeds concurrently, reporting `(done, total)` as
+/// feeds finish.
+///
+/// The callback is invoked once with `(0, total)` before the first fetch and
+/// then after every feed, whether it succeeded, failed or answered `304 Not
+/// Modified`.
+pub async fn update_urls_with_progress<F>(
+    store: &Store,
+    client: &Client,
+    urls: Vec<String>,
+    progress: F,
+) -> UpdateReport
+where
+    F: Fn(usize, usize) + Sync,
+{
+    let total = urls.len();
+    if total == 0 {
         return UpdateReport::default();
     }
-    let workers = default_workers(urls.len());
-    tracing::info!("updating {} feed(s) with {} workers", urls.len(), workers);
+    let workers = default_workers(total);
+    tracing::info!("updating {total} feed(s) with {workers} workers");
+    progress(0, total);
 
+    let done = AtomicUsize::new(0);
     let results: Vec<(String, Result<UpdateOutcome>)> = stream::iter(urls)
-        .map(|url| async move {
-            let result = update_feed(store, client, &url).await;
-            (url, result)
+        .map(|url| {
+            let progress = &progress;
+            let done = &done;
+            async move {
+                let result = update_feed(store, client, &url).await;
+                let completed = done.fetch_add(1, Ordering::Relaxed) + 1;
+                progress(completed, total);
+                (url, result)
+            }
         })
         .buffer_unordered(workers)
         .collect()
@@ -203,13 +231,29 @@ fn failure_title(store: &Store, url: &str) -> String {
 
 /// Update all feeds, optionally honouring the schedule.
 pub async fn update_feeds(store: &Store, client: &Client, scheduled: bool) -> Result<UpdateReport> {
+    update_feeds_with_progress(store, client, scheduled, |_, _| {}).await
+}
+
+/// Update all feeds, optionally honouring the schedule, reporting
+/// `(done, total)` as feeds finish.
+///
+/// A run with no eligible feeds does not invoke the callback.
+pub async fn update_feeds_with_progress<F>(
+    store: &Store,
+    client: &Client,
+    scheduled: bool,
+    progress: F,
+) -> Result<UpdateReport>
+where
+    F: Fn(usize, usize) + Sync,
+{
     let now = Utc::now();
     let urls = store.feeds_to_update(scheduled, now)?;
     if urls.is_empty() {
         tracing::info!("no feeds to update");
         return Ok(UpdateReport::default());
     }
-    Ok(update_urls(store, client, urls).await)
+    Ok(update_urls_with_progress(store, client, urls, progress).await)
 }
 
 fn default_workers(feed_count: usize) -> usize {
