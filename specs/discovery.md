@@ -120,8 +120,7 @@ title }` (the final URL and feed title) if `parse::feed_title` recognises it
 
 **Scenario: the user adds a feed**
 **Given** the user enters a URL in the "Add Feed" dialog
-**When** the `discover_feeds` Tauri command calls
-`discovery::discover_feeds` asynchronously
+**When** the GPUI service calls `discovery::discover_feeds` asynchronously
 **Then** discovery runs
 
 **Scenario: exactly one feed is found**

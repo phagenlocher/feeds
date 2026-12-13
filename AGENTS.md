@@ -1,30 +1,28 @@
-# feeds: RSS/Atom/JSON Feed indexer (Rust + Tauri)
+# feeds: RSS/Atom/JSON Feed indexer (Rust + GPUI Kit)
 
 ## Rules for agents
 - Linting and formatting must be checked and fixed after every code change.
 - When planning, always check if documentation (README.md, AGENTS.md, specs/) needs updates and plan accordingly.
-- Keep `feeds-core` free of any Tauri/GUI dependency; all behaviour belongs there.
+- Keep `feeds-core` free of any GUI dependency; all behaviour belongs there.
 
 ## Commands for agents
 - `just format`: `cargo fmt --all`
-- `just lint`: build the frontend, then `cargo clippy --workspace --all-targets -- -D warnings`
-- `just test`: build the frontend, then `cargo test --workspace`
+- `just lint`: `cargo clippy --workspace --all-targets -- -D warnings`
+- `just test`: `cargo test --workspace`
 
 Agents may not use any other just commands.
-The frontend recipes (`just ui-install` / `just ui-build`) always use
-`corepack pnpm`; `npm` is not supported.
 
 ## Conventions
-- Rust 2021 edition, stable toolchain.
-- `feeds-core` is GUI-agnostic; `feeds-app` is the Tauri shell.
+- Rust 2021 edition, stable toolchain (Rust 1.100+ is required by GPUI Kit).
+- `feeds-core` is GUI-agnostic; `feeds-app` is the GPUI Kit shell.
 - Logging uses `tracing`: `tracing::info!` for user actions, DB writes and
   state changes, and `tracing::warn!` for recoverable errors. Most core modules
-  log; several modules, notably the Tauri command layer, currently have no
-  tracing calls of their own and rely on `feeds-core`.
+  log; the GPUI service layer relies on `feeds-core` for most logging.
 - Data models (`Feed`, `Entry`, `ParsedFeed`, …) are plain structs with
-  `serde` derives where they cross the IPC boundary.
-- Errors: a single `feeds_core::Error` enum built with `thiserror`; fallible
-  commands return `Result<T, String>`, while infallible ones return plain values.
+  `serde` derives where they cross process boundaries.
+- Errors: a single `feeds_core::Error` enum built with `thiserror`; the GPUI
+  service layer maps core errors into status-bar messages. There is no IPC
+  command layer any more.
 - Use `rusqlite` with `params![]` placeholders for values — never interpolate
   values into SQL. Dynamic `WHERE` and placeholder fragments are assembled only
   from fixed strings, as in `Store::query_feeds`.
@@ -45,11 +43,12 @@ The frontend recipes (`just ui-install` / `just ui-build`) always use
 - Fuzzy title matching uses normalized Indel (LCS) partial-ratio matching
   (threshold 85).
 - Search forces feeds with matches to render expanded (without mutating
-  `expanded`) and highlights the spans returned by `fuzzy_filter`. Every
+  `expanded`) and highlights the spans returned by `feeds_core::fuzzy`. Every
   whitespace-separated query token must match the title.
-- Frontend: Svelte 4 + TypeScript; theme colors derive from the system palette
-  via CSS variables (`Canvas`, `CanvasText`, `Highlight`, `HighlightText`) and
-  `color-mix`. The modal backdrop and menu shadow use translucent black.
+- UI: GPUI Kit views (`gpui_kit::component`) with the kit's light/dark theme.
+  App-specific colours come from `cx.theme()`; tag colours are data colours and
+  are parsed from the database. Layout uses the kit's rem-based helpers so the
+  theme font size remains the application zoom.
 - Lint policy lives in `[workspace.lints]` and `clippy.toml`; each crate opts
   in with `[lints] workspace = true`. Pedantic Clippy is enabled, so new code
   must be warning-free. Production code must not `unwrap`, `expect` or print;
@@ -63,8 +62,10 @@ The frontend recipes (`just ui-install` / `just ui-build`) always use
 - `crates/feeds-core/src/store` — SQLite storage
 - `crates/feeds-core/src/update` — conditional GET, de-duplication, scheduling
 - `crates/feeds-core/src/discovery` — platform handlers + HTML/Link/probing
-- `crates/feeds-app/src/commands.rs` — Tauri commands
-- `crates/feeds-app/ui/src/App.svelte` — frontend
+- `crates/feeds-app/src/gpui/app.rs` — root view, list, dialogs and actions
+- `crates/feeds-app/src/gpui/services.rs` — tokio bridge to `feeds-core`
+- `crates/feeds-app/src/gpui/model/` — pure tree/search/date helpers
+- `crates/feeds-app/src/gpui/menus.rs` — menu bar definitions
 
 ## Development method
 - All behaviour is specified in `specs/` as acceptance criteria
@@ -78,18 +79,16 @@ The frontend recipes (`just ui-install` / `just ui-build`) always use
 ## Releases
 - Releases are cut on GitHub; `.github/workflows/release.yml` builds the Linux
   bundles (deb/rpm/AppImage, amd64 + aarch64) for every published release.
-- The release tag must match the app version in all three places:
-  `Cargo.toml` (`workspace.package.version`),
-  `crates/feeds-app/tauri.conf.json` and `crates/feeds-app/ui/package.json`.
-  The workflow verifies that all three agree with each other and with the tag
-  (minus `v`) and fails on any mismatch.
+- The release tag must match `Cargo.toml`'s
+  `workspace.package.version`. The workflow checks the tag (minus `v`) and
+  fails on a mismatch. There is no separate UI version file.
 - `.github/workflows/ci.yml` runs the `just format` / `just lint` / `just test`
   equivalents on every pull request and every push to `main`.
 
 ## Specs
 - `README.md`: overview, build and run instructions
 - `specs/README.md`: spec format and index
-- `specs/gui.md`: Tauri/Svelte shell, commands, tree, dialogs, zoom, status bar, theme
+- `specs/gui.md`: GPUI Kit shell, tree, dialogs, zoom, status bar, theme
 - `specs/rss-atom.md`: parsing, storage, updating, read state, tags, OPML
 - `specs/discovery.md`: feed discovery pipeline and platform handlers
 - `specs/startup-update.md`: startup update behaviour and its schedule
