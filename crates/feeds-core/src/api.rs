@@ -1,6 +1,6 @@
 //! High-level facade tying storage, discovery and updates together.
 //!
-//! This is the main entry point used by the Tauri commands.
+//! This is the main entry point used by the GPUI application.
 
 use std::path::{Path, PathBuf};
 

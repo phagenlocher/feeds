@@ -5,7 +5,7 @@ members = ["crates/feeds-core", "crates/feeds-app"]
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.100"
 license = "GPL-3.0-only"
 repository = "https://github.com/phagenlocher/feeds"
 authors = ["phagenlocher"]
@@ -24,8 +24,8 @@ unused_qualifications = "warn"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
-# Not actionable here: internal APIs need no `# Errors` docs, Tauri command
-# arguments are deserialized by value, and `#[must_use]` on every helper is noise.
+# Not actionable here: internal APIs need no `# Errors` docs, model fields are
+# deserialized by value, and `#[must_use]` on every helper is noise.
 missing_errors_doc = "allow"
 needless_pass_by_value = "allow"
 must_use_candidate = "allow"

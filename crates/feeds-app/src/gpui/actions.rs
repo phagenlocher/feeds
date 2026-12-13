@@ -1,0 +1,129 @@
+//! Actions and key bindings.
+
+#![allow(
+    clippy::wildcard_imports,
+    reason = "GPUI Kit exposes its API through a prelude-style glob"
+)]
+
+use gpui_kit::*;
+
+gpui_kit::actions!(
+    feeds,
+    [
+        AddFeed,
+        UpdateFeeds,
+        ExportOpml,
+        ImportOpml,
+        ToggleSearch,
+        ToggleTagFilter,
+        ManageTags,
+        ZoomIn,
+        ZoomOut,
+        ZoomReset,
+        OpenSelected,
+        Dismiss,
+        ReportIssue,
+        About
+    ]
+);
+
+/// Activate the row at `index` (double click or explicit open).
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct ActivateRow {
+    /// Flattened row index.
+    pub index: usize,
+}
+
+/// Copy `url` to the clipboard.
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct CopyUrl {
+    /// URL to copy.
+    pub url: String,
+}
+
+/// Mark one entry read or unread.
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct MarkEntry {
+    /// Feed URL.
+    pub feed: String,
+    /// Entry id.
+    pub entry: String,
+    /// Desired read state.
+    pub read: bool,
+}
+
+/// Mark every entry of a feed as read.
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct MarkAllRead {
+    /// Feed URL.
+    pub feed: String,
+}
+
+/// Remove a feed.
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct RemoveFeed {
+    /// Feed URL.
+    pub feed: String,
+}
+
+/// Open the prune dialog for a feed.
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct PruneFeed {
+    /// Feed URL.
+    pub feed: String,
+}
+
+/// Open the tag dialog for a feed.
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct TagFeed {
+    /// Feed URL.
+    pub feed: String,
+}
+
+/// Open the rename dialog for a feed.
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct RenameFeed {
+    /// Feed URL.
+    pub feed: String,
+}
+
+/// Update one feed.
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct UpdateFeed {
+    /// Feed URL.
+    pub feed: String,
+}
+
+/// Set the active tag filter (`""` = all, `"__untagged__"` = untagged,
+/// otherwise a tag name).
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = feeds, no_json)]
+pub struct SetTagFilter {
+    /// Filter value.
+    pub filter: String,
+}
+
+/// Bind the application shortcuts.
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("ctrl-n", AddFeed, None),
+        KeyBinding::new("ctrl-r", UpdateFeeds, None),
+        KeyBinding::new("ctrl-f", ToggleSearch, None),
+        KeyBinding::new("ctrl-t", ToggleTagFilter, None),
+        KeyBinding::new("ctrl-=", ZoomIn, None),
+        KeyBinding::new("ctrl-shift-=", ZoomIn, None),
+        KeyBinding::new("ctrl-+", ZoomIn, None),
+        KeyBinding::new("ctrl--", ZoomOut, None),
+        KeyBinding::new("ctrl-0", ZoomReset, None),
+        KeyBinding::new("escape", Dismiss, None),
+    ]);
+}

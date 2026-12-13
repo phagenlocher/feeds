@@ -1,6 +1,6 @@
 //! `feeds-core`: storage, parsing, discovery and update logic for feeds.
 //!
-//! This crate is GUI-agnostic; the Tauri shell in `feeds-app` depends on it.
+//! This crate is GUI-agnostic; the GPUI shell in `feeds-app` depends on it.
 
 pub mod api;
 pub mod datetime;
