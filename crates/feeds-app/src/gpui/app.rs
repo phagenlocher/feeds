@@ -1863,9 +1863,10 @@ impl TreeDelegate {
             )
             .child(
                 div()
-                    .min_w_0()
+                    .min_w(px(48.))
                     .overflow_hidden()
                     .text_ellipsis()
+                    .flex_shrink(1.)
                     .when(unread > 0, |this| this.font_weight(FontWeight::BOLD))
                     .child(if unread > 0 {
                         format!("{title} ({unread})")
@@ -1875,13 +1876,7 @@ impl TreeDelegate {
             )
             .children(colors.into_iter().map(|(tag, color)| pill(&tag, color)))
             .child(div().flex_1())
-            .child(
-                div()
-                    .flex_none()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(date),
-            )
+            .child(row_date(date, cx))
             .context_menu(move |menu, _, _| {
                 menu.menu(
                     "Mark all as read",
@@ -1976,20 +1971,15 @@ impl TreeDelegate {
             .pl_5()
             .child(
                 div()
-                    .min_w_0()
+                    .min_w(px(48.))
                     .overflow_hidden()
                     .text_ellipsis()
+                    .flex_shrink(1.)
                     .when(!read, |this| this.font_weight(FontWeight::BOLD))
                     .child(title_element),
             )
             .child(div().flex_1())
-            .child(
-                div()
-                    .flex_none()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(date),
-            )
+            .child(row_date(date, cx))
             .context_menu(move |menu, _, _| {
                 menu.menu(
                     if read { "Mark Unread" } else { "Mark Read" },
@@ -2277,9 +2267,21 @@ impl Render for TagPickerView {
     }
 }
 
+fn row_date(date: String, cx: &App) -> impl IntoElement {
+    div()
+        .min_w(rems(1.5))
+        .overflow_hidden()
+        .text_ellipsis()
+        .flex_shrink(1_000_000_000.)
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
+        .child(date)
+}
+
 fn pill(tag: &str, color: Hsla) -> impl IntoElement {
     div()
-        .flex_none()
+        .min_w(rems(1.5))
+        .flex_shrink(1_000_000.)
         .px_1()
         .py_0p5()
         .rounded_md()
@@ -2288,7 +2290,13 @@ fn pill(tag: &str, color: Hsla) -> impl IntoElement {
         .text_xs()
         .text_color(color)
         .bg(color.opacity(0.12))
-        .child(tag.to_string())
+        .child(
+            div()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .child(tag.to_string()),
+        )
 }
 
 fn cx_fallback() -> Hsla {

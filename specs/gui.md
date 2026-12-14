@@ -97,6 +97,13 @@ date `YYYY-MM-DD` on the right
 **Then** the entry is marked read
 **And** its URL is opened in the system browser when the entry has a link
 
+**Scenario: a row is too narrow**
+**Given** a feed row whose title, tags and date do not fit the window
+**Then** the date is truncated first
+**And** the tags are truncated after the date has collapsed
+**And** the title is truncated last
+**And** entry rows truncate their date before their title
+
 **Scenario: a feed is expanded**
 **Given** a feed row
 **When** the user clicks the disclosure triangle once
