@@ -1898,7 +1898,11 @@ impl TreeDelegate {
                 div()
                     .w_4()
                     .flex_none()
-                    .text_sm()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
                     .id(("feed-toggle", row_index))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
