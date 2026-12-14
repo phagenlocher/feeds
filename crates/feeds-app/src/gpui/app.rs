@@ -144,7 +144,7 @@ impl AppRoot {
                 progress: None,
                 generation: 0,
             },
-            show_search: true,
+            show_search: false,
             show_tag_filter: false,
             startup_done: false,
             last_confirm: None,
@@ -161,8 +161,8 @@ impl AppRoot {
         });
         this.load_tree(cx);
         this.load_tags(cx);
-        let search_handle = this.search.read(cx).focus_handle(cx);
-        window.focus(&search_handle, cx);
+        let tree_handle = this.tree.read(cx).focus_handle(cx);
+        window.focus(&tree_handle, cx);
         this
     }
 
@@ -998,7 +998,11 @@ impl AppRoot {
         self.show_search = !self.show_search;
         if self.show_search {
             let handle = self.search.read(cx).focus_handle(cx);
-            window.focus(&handle, cx);
+            // Menu popups restore the focus they captured when they opened after
+            // the action runs, so focus on the next frame to win that race.
+            window.defer(cx, move |window, cx| {
+                window.focus(&handle, cx);
+            });
         } else {
             self.search_state.clear();
             self.search.update(cx, |state, cx| {
@@ -1009,7 +1013,9 @@ impl AppRoot {
                 cx.notify();
             });
             let handle = self.tree.read(cx).focus_handle(cx);
-            window.focus(&handle, cx);
+            window.defer(cx, move |window, cx| {
+                window.focus(&handle, cx);
+            });
         }
         cx.notify();
     }

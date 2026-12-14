@@ -32,7 +32,9 @@ via `src/gpui/services.rs`; only plain data crosses back to the GPUI thread.
 **And** the menu bar contains the Feed, Display and Help menus
 **And** the `Feeds` facade is open, the settings are read from the database, and
 the font size is applied to the GPUI theme
-**And** the search input has focus so application shortcuts work immediately
+**And** the search bar is hidden
+**And** the feed tree has focus so keyboard navigation and application
+shortcuts work immediately
 
 **Scenario: a menu item is selected**
 **Given** the main window is open
@@ -152,6 +154,21 @@ backend
 **Then** a selection dialog is shown before subscribing
 
 ### Search and tag filter
+
+**Scenario: the search bar is hidden by default**
+**Given** the app is launched
+**Then** the search bar is not rendered
+**And** the feed tree has focus
+
+**Scenario: the search bar is toggled from the menu**
+**Given** the main window is open
+**When** the user selects Display → Show Searchbar
+**Then** the search bar is shown and focused
+**When** the user selects Display → Show Searchbar again
+**Then** the search bar is hidden and its query is cleared
+**And** the feed tree has focus
+**And** the menu toggle works for any number of repetitions
+**And** `Ctrl+F` performs the same toggle
 
 **Scenario: the user searches for text**
 **Given** the search bar is visible
