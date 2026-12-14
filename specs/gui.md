@@ -157,6 +157,12 @@ Manage Tags, Tag color or About
 **And** the tag's pill is recoloured in the feed tree and in Manage Tags
 without reopening the dialog
 
+**Scenario: a tag is renamed in the GUI**
+**Given** a tag with a stored colour
+**When** the user renames it from Manage Tags
+**Then** the renamed tag keeps that colour in the feed tree and in Manage Tags
+**And** the colour does not fall back to the default derived from the new name
+
 **Scenario: OPML import or export is chosen**
 **Given** the Feed menu
 **When** the user selects Import Feeds… or Export Feeds…

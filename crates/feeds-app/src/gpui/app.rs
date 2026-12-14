@@ -220,6 +220,29 @@ impl AppRoot {
         .detach();
     }
 
+    fn load_settings(&mut self, cx: &mut Context<'_, Self>) {
+        let handle = self.services.reload_settings();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(settings)) = handle.await else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                let colors = settings.tag_colors;
+                this.settings.tag_colors = colors.clone();
+                this.tree.update(cx, |tree, cx| {
+                    tree.delegate_mut().set_tag_colors(colors);
+                    cx.notify();
+                });
+                if let Some(view) = &this.manage_tags {
+                    view.update(cx, |_, cx| cx.notify());
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn load_tags(&mut self, cx: &mut Context<'_, Self>) {
         let handle = self.services.tag_keys();
         cx.spawn(async move |this, cx| {
@@ -464,6 +487,7 @@ impl AppRoot {
                                 this.set_status("Tag renamed", cx);
                                 this.load_tags(cx);
                                 this.load_tree(cx);
+                                this.load_settings(cx);
                             }
                             Ok(Err(error)) => this.set_status(format!("Failed: {error}"), cx),
                             Err(error) => this.set_status(format!("Failed: {error}"), cx),
@@ -1762,6 +1786,10 @@ impl TreeDelegate {
 
     fn set_tag_color(&mut self, tag: &str, color: &str) {
         self.tag_colors.insert(tag.to_string(), color.to_string());
+    }
+
+    fn set_tag_colors(&mut self, tag_colors: TagColors) {
+        self.tag_colors = tag_colors;
     }
 
     fn clear_selection(&mut self) {

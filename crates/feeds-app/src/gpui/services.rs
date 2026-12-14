@@ -56,6 +56,12 @@ impl FeedService {
             .spawn_blocking(move || feeds.get_feed_nodes(filter))
     }
 
+    /// Reload the settings on the blocking pool.
+    pub fn reload_settings(&self) -> JoinHandle<feeds_core::Result<Settings>> {
+        let feeds = self.feeds.clone();
+        self.runtime.spawn_blocking(move || feeds.get_settings())
+    }
+
     /// Load all tag keys on the blocking pool.
     pub fn tag_keys(&self) -> JoinHandle<feeds_core::Result<Vec<String>>> {
         let feeds = self.feeds.clone();
