@@ -139,6 +139,7 @@ Copy URL and Update
 **When** the user triggers Add Feed, Choose feeds, Rename, Prune, Tag feed,
 Manage Tags, Tag color or About
 **Then** the dialog is shown as a modal overlay above the window
+**And** it appears and disappears without an entrance or exit animation
 **And** Escape closes it and focus returns to the previous control
 
 **Scenario: a tag is recolored**

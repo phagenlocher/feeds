@@ -18,6 +18,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants},
     checkbox::Checkbox,
     color_picker::{ColorPicker, ColorPickerState},
+    dialog::DialogEntrance,
     h_flex,
     input::{Input, InputEvent, InputState},
     list::{List, ListDelegate, ListEvent, ListItem, ListState},
@@ -362,6 +363,7 @@ impl AppRoot {
         window.open_dialog(cx, move |dialog, _, _| {
             let view = this.clone();
             dialog
+                .entrance(DialogEntrance::None)
                 .title(title)
                 .w(px(420.))
                 .child(div().text_sm().text_color(muted).child(label))
@@ -535,6 +537,7 @@ impl AppRoot {
             let view = this.clone();
             let choices = choices.clone();
             dialog
+                .entrance(DialogEntrance::None)
                 .title("Choose feeds")
                 .w(px(560.))
                 .child(
@@ -1153,6 +1156,7 @@ impl AppRoot {
     fn on_about(&mut self, _: &About, window: &mut Window, cx: &mut Context<'_, Self>) {
         window.open_dialog(cx, |dialog, _, _| {
             dialog
+                .entrance(DialogEntrance::None)
                 .title("feeds")
                 .w(px(360.))
                 .child(
@@ -1193,6 +1197,7 @@ impl AppRoot {
         window.open_dialog(cx, move |dialog, _, _| {
             let view = this.clone();
             dialog
+                .entrance(DialogEntrance::None)
                 .title("Add Feed")
                 .w(px(520.))
                 .child(div().text_sm().text_color(muted).child("Feed URL:"))
@@ -1314,14 +1319,19 @@ impl AppRoot {
         self.manage_tags = Some(view.clone());
         window.open_dialog(cx, move |dialog, _, _| {
             let view = view.clone();
-            dialog.title("Manage Tags").w(px(560.)).child(view).footer(
-                h_flex().justify_end().child(
-                    Button::new("manage-close")
-                        .primary()
-                        .label("Close")
-                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                ),
-            )
+            dialog
+                .entrance(DialogEntrance::None)
+                .title("Manage Tags")
+                .w(px(560.))
+                .child(view)
+                .footer(
+                    h_flex().justify_end().child(
+                        Button::new("manage-close")
+                            .primary()
+                            .label("Close")
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    ),
+                )
         });
     }
 
@@ -1353,6 +1363,7 @@ impl AppRoot {
             let view = this.clone();
             let state = state.clone();
             dialog
+                .entrance(DialogEntrance::None)
                 .title(format!("Color for “{tag}”"))
                 .w(px(420.))
                 .child(ColorPicker::new(&state))
@@ -1422,6 +1433,7 @@ impl AppRoot {
             let view = this.clone();
             let tag = tag.clone();
             alert
+                .entrance(DialogEntrance::None)
                 .title("Delete Tag")
                 .description(format!("Remove tag '{tag}' from all feeds?"))
                 .confirm()
@@ -1500,6 +1512,7 @@ impl AppRoot {
             let view = this.clone();
             let feed = feed.clone();
             alert
+                .entrance(DialogEntrance::None)
                 .title("Remove feed")
                 .description(format!("Remove '{title}'?"))
                 .confirm()
@@ -1579,6 +1592,7 @@ impl AppRoot {
             let view = this.clone();
             let picker = picker.clone();
             dialog
+                .entrance(DialogEntrance::None)
                 .title(format!("Tag Feed — {dialog_title}"))
                 .w(px(460.))
                 .child(picker)
