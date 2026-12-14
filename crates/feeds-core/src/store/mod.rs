@@ -134,8 +134,6 @@ impl Store {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    // ── Feeds ──────────────────────────────────────────────────────────
-
     /// Subscribe to a feed URL. If `exist_ok` is true, an existing feed is
     /// left untouched; otherwise a duplicate is reported as an error.
     pub fn add_feed(&self, url: &str, exist_ok: bool) -> Result<()> {
@@ -296,8 +294,6 @@ impl Store {
         Ok(())
     }
 
-    // ── Entries ────────────────────────────────────────────────────────
-
     /// List entries of a feed ordered by recency.
     pub fn get_entries(&self, feed: &str) -> Result<Vec<Entry>> {
         let conn = self.lock();
@@ -374,8 +370,6 @@ impl Store {
         Ok(deleted)
     }
 
-    // ── Tags ───────────────────────────────────────────────────────────
-
     /// Return the tag names of a feed.
     pub fn get_tags(&self, feed: &str) -> Result<Vec<String>> {
         let conn = self.lock();
@@ -436,8 +430,6 @@ impl Store {
             .execute("DELETE FROM feed_tags WHERE key = ?1", params![key])?;
         Ok(())
     }
-
-    // ── Update support ─────────────────────────────────────────────────
 
     /// Return feeds eligible for update.
     pub fn feeds_to_update(&self, scheduled: bool, now: DateTime<Utc>) -> Result<Vec<String>> {
@@ -619,8 +611,6 @@ impl Store {
         Ok(())
     }
 
-    // ── Settings ───────────────────────────────────────────────────────
-
     /// Get a persisted application setting.
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
@@ -635,7 +625,7 @@ impl Store {
 
     /// Persist an application setting, replacing any previous value.
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
-        tracing::info!("setting '{key}'");
+        tracing::info!("setting '{key}' to '{value}'");
         self.lock().execute(
             "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -652,8 +642,6 @@ impl Store {
         Ok(())
     }
 
-    // ── Tag colors ─────────────────────────────────────────────────────
-
     /// The color assigned to a tag, if any.
     pub fn get_tag_color(&self, tag: &str) -> Result<Option<String>> {
         Ok(self
@@ -668,7 +656,7 @@ impl Store {
 
     /// Assign a color to a tag, replacing any previous one.
     pub fn set_tag_color(&self, tag: &str, color: &str) -> Result<()> {
-        tracing::info!("setting color of tag '{tag}'");
+        tracing::info!("setting color of tag '{tag}' to {color}");
         self.lock().execute(
             "INSERT INTO tag_colors (tag, color) VALUES (?1, ?2)
              ON CONFLICT(tag) DO UPDATE SET color = excluded.color",
