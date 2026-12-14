@@ -157,6 +157,12 @@ Manage Tags, Tag color or About
 **And** the tag's pill is recoloured in the feed tree and in Manage Tags
 without reopening the dialog
 
+**Scenario: a tag colour is bright**
+**Given** a tag colour with low contrast against its tinted pill background
+**When** the pill is rendered
+**Then** its label uses the theme's foreground colour
+**And** tags whose colour already contrasts keep their coloured label
+
 **Scenario: a tag is renamed in the GUI**
 **Given** a tag with a stored colour
 **When** the user renames it from Manage Tags

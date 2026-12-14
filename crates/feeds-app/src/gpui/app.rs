@@ -1905,7 +1905,7 @@ impl TreeDelegate {
                         title
                     }),
             )
-            .children(colors.into_iter().map(|(tag, color)| pill(&tag, color)))
+            .children(colors.into_iter().map(|(tag, color)| pill(&tag, color, cx)))
             .child(div().flex_1())
             .child(row_date(date, cx))
             .context_menu(move |menu, _, _| {
@@ -2127,7 +2127,7 @@ impl Render for ManageTagsView {
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .child(pill(&tag, color))
+                    .child(pill(&tag, color, cx))
                     .child(div().flex_1())
                     .child(
                         Button::new(format!("rename-tag-{tag}"))
@@ -2269,7 +2269,9 @@ fn row_date(date: String, cx: &App) -> impl IntoElement {
         .child(date)
 }
 
-fn pill(tag: &str, color: Hsla) -> impl IntoElement {
+fn pill(tag: &str, color: Hsla, cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
+    let text_color = tag_text_color(color, theme.background, theme.foreground);
     div()
         .min_w(rems(1.5))
         .flex_shrink(1_000_000.)
@@ -2279,8 +2281,8 @@ fn pill(tag: &str, color: Hsla) -> impl IntoElement {
         .border_1()
         .border_color(color)
         .text_xs()
-        .text_color(color)
-        .bg(color.opacity(0.12))
+        .text_color(text_color)
+        .bg(color.opacity(PILL_BG_ALPHA))
         .child(
             div()
                 .min_w_0()
@@ -2290,6 +2292,89 @@ fn pill(tag: &str, color: Hsla) -> impl IntoElement {
         )
 }
 
+/// The pill's colour at its actual opacity over the row background.
+const PILL_BG_ALPHA: f32 = 0.12;
+/// Below this contrast ratio the tag colour is replaced by the theme's text
+/// colour, so bright tags keep readable labels.
+const MIN_TAG_CONTRAST: f32 = 3.0;
+
+/// The label colour for a tag pill: the tag colour when it contrasts enough
+/// with its tinted background, otherwise the theme's foreground colour.
+fn tag_text_color(color: Hsla, background: Hsla, foreground: Hsla) -> Hsla {
+    let pill_background = background.blend(color.opacity(PILL_BG_ALPHA));
+    if contrast_ratio(color, pill_background) < MIN_TAG_CONTRAST {
+        foreground
+    } else {
+        color
+    }
+}
+
+fn contrast_ratio(a: Hsla, b: Hsla) -> f32 {
+    let a = relative_luminance(a);
+    let b = relative_luminance(b);
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+fn relative_luminance(color: Hsla) -> f32 {
+    let rgb = color.to_rgb();
+    let channel = |value: f32| {
+        if value <= 0.040_45 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b)
+}
+
 fn cx_fallback() -> Hsla {
     hsla(0.0, 0.0, 0.5, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::component::Colorize as _;
+    use gpui_kit::Hsla;
+
+    use super::tag_text_color;
+
+    fn color(hex: &str) -> Hsla {
+        Hsla::parse_hex(hex).expect("the test colours are valid hex")
+    }
+
+    #[test]
+    fn bright_tags_use_the_foreground_on_a_light_theme() {
+        let background = color("#f8f8f8");
+        let foreground = color("#1a1a1a");
+        for bright in ["#ffff00", "#00ff00", "#00ffff", "#ffffff"] {
+            assert_eq!(
+                tag_text_color(color(bright), background, foreground),
+                foreground,
+                "{bright} should use dark text"
+            );
+        }
+    }
+
+    #[test]
+    fn contrasting_tags_keep_their_colour_on_a_light_theme() {
+        let background = color("#f8f8f8");
+        let foreground = color("#1a1a1a");
+        for readable in ["#3584e4", "#a51d2d", "#9141ac"] {
+            assert_eq!(
+                tag_text_color(color(readable), background, foreground),
+                color(readable),
+                "{readable} should keep its colour"
+            );
+        }
+    }
+
+    #[test]
+    fn bright_tags_keep_their_colour_on_a_dark_theme() {
+        let background = color("#1e1e1e");
+        let foreground = color("#e6e6e6");
+        assert_eq!(
+            tag_text_color(color("#ffff00"), background, foreground),
+            color("#ffff00")
+        );
+    }
 }
