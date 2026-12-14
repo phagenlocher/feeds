@@ -99,9 +99,16 @@ date `YYYY-MM-DD` on the right
 
 **Scenario: a feed is expanded**
 **Given** a feed row
-**When** the user double-clicks it
+**When** the user clicks the disclosure triangle once
 **Then** its entries are shown or hidden
+**And** the feed row is selected
 **And** the disclosure indicator follows the expansion state
+
+**Scenario: a feed is expanded by double-clicking the row**
+**Given** a feed row
+**When** the user double-clicks the title area
+**Then** its entries are shown or hidden
+**And** a single click on the title area only selects the row
 
 ### Startup update
 

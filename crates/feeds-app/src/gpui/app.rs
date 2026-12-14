@@ -1714,6 +1714,11 @@ impl TreeDelegate {
         self.rebuild();
     }
 
+    fn toggle_and_select(&mut self, index: usize) {
+        self.selected = self.selection_for(index);
+        self.toggle_row(index);
+    }
+
     fn expand(&mut self, feed: &str) {
         self.expanded.insert(feed.to_string());
         self.rebuild();
@@ -1820,6 +1825,7 @@ impl TreeDelegate {
             .map(|tag| (tag.clone(), self.tag_color(tag)))
             .collect::<Vec<_>>();
         let menu_feed = feed.clone();
+        let row_index = ix.row;
 
         let content = h_flex()
             .w_full()
@@ -1828,7 +1834,14 @@ impl TreeDelegate {
             .child(
                 div()
                     .w_4()
+                    .flex_none()
                     .text_sm()
+                    .id(("feed-toggle", row_index))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.delegate_mut().toggle_and_select(row_index);
+                        cx.notify();
+                    }))
                     .child(if expanded { "▾" } else { "▸" }),
             )
             .child(
