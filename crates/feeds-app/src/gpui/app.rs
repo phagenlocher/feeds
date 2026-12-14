@@ -232,6 +232,9 @@ impl AppRoot {
                         TagFilter::All | TagFilter::Untagged => false,
                     };
                     this.tags = tags;
+                    if let Some(view) = &this.manage_tags {
+                        view.update(cx, |_, cx| cx.notify());
+                    }
                     if stale {
                         this.tag_filter = TagFilter::All;
                         this.load_tree(cx);
@@ -1313,9 +1316,7 @@ impl AppRoot {
 
     fn on_manage_tags(&mut self, _: &ManageTags, window: &mut Window, cx: &mut Context<'_, Self>) {
         let app = cx.entity().downgrade();
-        let tags = self.tags.clone();
-        let colors = self.settings.tag_colors.clone();
-        let view = cx.new(move |_| ManageTagsView::new(app, tags, colors));
+        let view = cx.new(move |_| ManageTagsView::new(app));
         self.manage_tags = Some(view.clone());
         window.open_dialog(cx, move |dialog, _, _| {
             let view = view.clone();
@@ -1408,6 +1409,9 @@ impl AppRoot {
             tree.delegate_mut().set_tag_color(&tag, &color);
             cx.notify();
         });
+        if let Some(view) = &self.manage_tags {
+            view.update(cx, |_, cx| cx.notify());
+        }
         let services = self.services.clone();
         cx.spawn(async move |this, cx| {
             if let Ok(Err(error)) = services.set_tag_color(tag, color).await {
@@ -2061,25 +2065,25 @@ impl Render for ChoicesView {
 /// Manage-tags dialog content.
 pub struct ManageTagsView {
     app: WeakEntity<AppRoot>,
-    tags: Vec<String>,
-    colors: TagColors,
 }
 
 impl ManageTagsView {
-    fn new(app: WeakEntity<AppRoot>, tags: Vec<String>, colors: TagColors) -> Self {
-        Self { app, tags, colors }
+    fn new(app: WeakEntity<AppRoot>) -> Self {
+        Self { app }
     }
 }
 
 impl Render for ManageTagsView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let tags = self.tags.clone();
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let (tags, colors) = self.app.upgrade().map_or_default(|app| {
+            let app = app.read(cx);
+            (app.tags.clone(), app.settings.tag_colors.clone())
+        });
         v_flex()
             .gap_1()
             .py_2()
             .children(tags.into_iter().map(|tag| {
-                let color = self
-                    .colors
+                let color = colors
                     .get(&tag)
                     .and_then(|color| Hsla::parse_hex(color).ok())
                     .unwrap_or_else(|| {

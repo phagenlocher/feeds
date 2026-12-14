@@ -154,6 +154,8 @@ Manage Tags, Tag color or About
 **When** the user picks a color
 **Then** the GPUI Kit colour picker offers a palette and a hex field accepting
 `#rrggbb`
+**And** the tag's pill is recoloured in the feed tree and in Manage Tags
+without reopening the dialog
 
 **Scenario: OPML import or export is chosen**
 **Given** the Feed menu
