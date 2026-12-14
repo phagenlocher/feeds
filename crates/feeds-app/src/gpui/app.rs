@@ -950,6 +950,9 @@ impl AppRoot {
             .when(self.show_search, |this| {
                 this.child(Input::new(&self.search).w_full())
             })
+            .when(!self.show_search && self.show_tag_filter, |this| {
+                this.child(div().flex_1())
+            })
             .when(self.show_tag_filter, |this| this.child(filter_button))
     }
 

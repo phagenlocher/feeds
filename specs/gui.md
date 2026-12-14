@@ -177,6 +177,13 @@ backend
 **And** the menu toggle works for any number of repetitions
 **And** `Ctrl+F` performs the same toggle
 
+**Scenario: the tag filter stays on the right**
+**Given** the search bar is hidden
+**When** the user shows the tag filter
+**Then** the tag filter is right-aligned in the toolbar
+**When** the search bar is also shown
+**Then** the search bar takes the remaining width to the left of the tag filter
+
 **Scenario: the user searches for text**
 **Given** the search bar is visible
 **When** the user types a query
