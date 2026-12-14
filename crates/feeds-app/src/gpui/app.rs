@@ -1835,13 +1835,12 @@ impl TreeDelegate {
         let title = node.feed.display_title().to_string();
         let unread = node.unread;
         let expanded = self.expanded.contains(&feed) || self.searching;
-        let tags = node.tags.clone();
-        let date = format_date(node.newest_date);
-        let colors = tags
+        let date = node.newest_date.map_or_default(format_date);
+        let colors = node
+            .tags
             .iter()
             .map(|tag| (tag.clone(), self.tag_color(tag)))
             .collect::<Vec<_>>();
-        let menu_feed = feed.clone();
         let row_index = ix.row;
 
         let content = h_flex()
@@ -1880,48 +1879,16 @@ impl TreeDelegate {
             .context_menu(move |menu, _, _| {
                 menu.menu(
                     "Mark all as read",
-                    Box::new(MarkAllRead {
-                        feed: menu_feed.clone(),
-                    }),
+                    Box::new(MarkAllRead { feed: feed.clone() }),
                 )
-                .menu(
-                    "Remove feed",
-                    Box::new(RemoveFeed {
-                        feed: menu_feed.clone(),
-                    }),
-                )
+                .menu("Remove feed", Box::new(RemoveFeed { feed: feed.clone() }))
                 .separator()
-                .menu(
-                    "Prune entries…",
-                    Box::new(PruneFeed {
-                        feed: menu_feed.clone(),
-                    }),
-                )
+                .menu("Prune entries…", Box::new(PruneFeed { feed: feed.clone() }))
                 .separator()
-                .menu(
-                    "Tag feed…",
-                    Box::new(TagFeed {
-                        feed: menu_feed.clone(),
-                    }),
-                )
-                .menu(
-                    "Rename",
-                    Box::new(RenameFeed {
-                        feed: menu_feed.clone(),
-                    }),
-                )
-                .menu(
-                    "Copy URL",
-                    Box::new(CopyUrl {
-                        url: menu_feed.clone(),
-                    }),
-                )
-                .menu(
-                    "Update feed",
-                    Box::new(UpdateFeed {
-                        feed: menu_feed.clone(),
-                    }),
-                )
+                .menu("Tag feed…", Box::new(TagFeed { feed: feed.clone() }))
+                .menu("Rename", Box::new(RenameFeed { feed: feed.clone() }))
+                .menu("Copy URL", Box::new(CopyUrl { url: feed.clone() }))
+                .menu("Update feed", Box::new(UpdateFeed { feed: feed.clone() }))
             });
 
         ListItem::new(ix).selected(selected).child(content)
@@ -1937,18 +1904,11 @@ impl TreeDelegate {
     ) -> ListItem {
         let node = &self.nodes[node_index];
         let entry = &node.entries[entry_index];
-        let feed = node.feed.id.clone();
-        let entry_id = entry.entry_id.clone();
-        let title = entry.title.clone();
         let read = entry.read;
-        let date = format_date(entry.date);
-        let url = entry.url.clone();
-        let menu_feed = feed.clone();
-        let menu_entry = entry_id.clone();
-        let menu_url = url.clone();
-        let key = entry_key(&feed, &entry_id);
+        let date = entry.date.map_or_default(format_date);
+        let key = entry_key(&node.feed.id, &entry.entry_id);
         let highlights = self.spans.get(&key).map_or_else(Vec::new, |spans| {
-            byte_ranges(&title, spans)
+            byte_ranges(&entry.title, spans)
                 .into_iter()
                 .map(|range| {
                     (
@@ -1962,6 +1922,10 @@ impl TreeDelegate {
                 })
                 .collect::<Vec<_>>()
         });
+        let title = entry.title.clone();
+        let feed = node.feed.id.clone();
+        let entry_id = entry.entry_id.clone();
+        let url = entry.url.clone();
         let title_element = StyledText::new(title).with_highlights(highlights);
 
         let content = h_flex()
@@ -1984,18 +1948,13 @@ impl TreeDelegate {
                 menu.menu(
                     if read { "Mark Unread" } else { "Mark Read" },
                     Box::new(MarkEntry {
-                        feed: menu_feed.clone(),
-                        entry: menu_entry.clone(),
+                        feed: feed.clone(),
+                        entry: entry_id.clone(),
                         read: !read,
                     }),
                 )
                 .separator()
-                .menu(
-                    "Copy URL",
-                    Box::new(CopyUrl {
-                        url: menu_url.clone(),
-                    }),
-                )
+                .menu("Copy URL", Box::new(CopyUrl { url: url.clone() }))
             });
 
         ListItem::new(ix).selected(selected).child(content)
