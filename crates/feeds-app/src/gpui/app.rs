@@ -40,6 +40,10 @@ use super::model::rows::{build_rows, Row, Selection};
 use super::model::search::{byte_ranges, entry_key, SearchState};
 use super::services::{FeedService, UpdateEvent};
 
+/// Tighter line height than GPUI's golden-ratio default, matching the
+/// compact density of the previous UI at every zoom level.
+const UI_LINE_HEIGHT: f32 = 1.35;
+
 /// Status-bar state.
 #[derive(Debug, Default)]
 struct StatusState {
@@ -390,6 +394,7 @@ impl AppRoot {
             let view = this.clone();
             dialog
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title(title)
                 .w(px(420.))
                 .child(div().text_sm().text_color(muted).child(label))
@@ -397,7 +402,7 @@ impl AppRoot {
                 .footer(
                     h_flex()
                         .justify_end()
-                        .gap_2()
+                        .gap_1p5()
                         .child(
                             Button::new("dialog-cancel")
                                 .label("Cancel")
@@ -565,6 +570,7 @@ impl AppRoot {
             let choices = choices.clone();
             dialog
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title("Choose feeds")
                 .w(px(560.))
                 .child(
@@ -577,7 +583,7 @@ impl AppRoot {
                 .footer(
                     h_flex()
                         .justify_end()
-                        .gap_2()
+                        .gap_1p5()
                         .child(
                             Button::new("choices-cancel")
                                 .label("Cancel")
@@ -893,14 +899,15 @@ impl Render for AppRoot {
         let menu_bar = self.menu_bar.clone();
         v_flex()
             .size_full()
+            .line_height(relative(UI_LINE_HEIGHT))
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .when(!cfg!(target_os = "macos"), |this| {
-                this.child(div().h_8().w_full().child(menu_bar))
+                this.child(div().h_7().w_full().child(menu_bar))
             })
             .child(self.render_toolbar(cx))
             .child(List::new(&self.tree).flex_1().min_h_0())
-            .child(StatusBar::new().left(self.status_line()))
+            .child(StatusBar::new().px_1p5().py_0p5().left(self.status_line()))
             .on_action(cx.listener(Self::on_activate_row))
             .on_action(cx.listener(Self::on_open_selected))
             .on_action(cx.listener(Self::on_dismiss))
@@ -975,7 +982,7 @@ impl AppRoot {
                 });
         h_flex()
             .when(self.show_search || self.show_tag_filter, |this| {
-                this.w_full().px_2().py_1().gap_1()
+                this.w_full().px_1().py_1().gap_1()
             })
             .when(self.show_search, |this| {
                 this.child(Input::new(&self.search).w_full())
@@ -1184,18 +1191,19 @@ impl AppRoot {
         window.open_dialog(cx, |dialog, _, _| {
             dialog
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title("feeds")
                 .w(px(360.))
                 .child(
                     v_flex()
-                        .gap_2()
+                        .gap_1p5()
                         .child("An RSS/Atom feed indexer.")
                         .child(format!("Version {}", feeds_core::APP_VERSION)),
                 )
                 .footer(
                     h_flex()
                         .justify_end()
-                        .gap_2()
+                        .gap_1p5()
                         .child(
                             Button::new("about-github")
                                 .label("Visit on GitHub")
@@ -1225,6 +1233,7 @@ impl AppRoot {
             let view = this.clone();
             dialog
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title("Add Feed")
                 .w(px(520.))
                 .child(div().text_sm().text_color(muted).child("Feed URL:"))
@@ -1232,7 +1241,7 @@ impl AppRoot {
                 .footer(
                     h_flex()
                         .justify_end()
-                        .gap_2()
+                        .gap_1p5()
                         .child(
                             Button::new("add-cancel")
                                 .label("Cancel")
@@ -1346,6 +1355,7 @@ impl AppRoot {
             let view = view.clone();
             dialog
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title("Manage Tags")
                 .w(px(560.))
                 .child(view)
@@ -1389,13 +1399,14 @@ impl AppRoot {
             let state = state.clone();
             dialog
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title(format!("Color for “{tag}”"))
                 .w(px(420.))
                 .child(ColorPicker::new(&state))
                 .footer(
                     h_flex()
                         .justify_end()
-                        .gap_2()
+                        .gap_1p5()
                         .child(
                             Button::new("color-cancel")
                                 .label("Cancel")
@@ -1462,6 +1473,7 @@ impl AppRoot {
             let tag = tag.clone();
             alert
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title("Delete Tag")
                 .description(format!("Remove tag '{tag}' from all feeds?"))
                 .confirm()
@@ -1541,6 +1553,7 @@ impl AppRoot {
             let feed = feed.clone();
             alert
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title("Remove feed")
                 .description(format!("Remove '{title}'?"))
                 .confirm()
@@ -1621,13 +1634,14 @@ impl AppRoot {
             let picker = picker.clone();
             dialog
                 .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
                 .title(format!("Tag Feed — {dialog_title}"))
                 .w(px(460.))
                 .child(picker)
                 .footer(
                     h_flex()
                         .justify_end()
-                        .gap_2()
+                        .gap_1p5()
                         .child(
                             Button::new("tag-cancel")
                                 .label("Cancel")
@@ -1878,7 +1892,7 @@ impl TreeDelegate {
         let content = h_flex()
             .w_full()
             .items_center()
-            .gap_2()
+            .gap_1()
             .child(
                 div()
                     .w_4()
@@ -1923,7 +1937,11 @@ impl TreeDelegate {
                 .menu("Update feed", Box::new(UpdateFeed { feed: feed.clone() }))
             });
 
-        ListItem::new(ix).selected(selected).child(content)
+        ListItem::new(ix)
+            .selected(selected)
+            .px_1p5()
+            .py(rems(0.2))
+            .child(content)
     }
 
     fn render_entry(
@@ -1963,7 +1981,7 @@ impl TreeDelegate {
         let content = h_flex()
             .w_full()
             .items_center()
-            .gap_2()
+            .gap_1()
             .pl_5()
             .child(
                 div()
@@ -1989,7 +2007,11 @@ impl TreeDelegate {
                 .menu("Copy URL", Box::new(CopyUrl { url: url.clone() }))
             });
 
-        ListItem::new(ix).selected(selected).child(content)
+        ListItem::new(ix)
+            .selected(selected)
+            .px_1p5()
+            .py(rems(0.2))
+            .child(content)
     }
 }
 
@@ -2070,12 +2092,13 @@ impl Render for ChoicesView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let feeds = self.feeds.clone();
         v_flex()
-            .gap_2()
-            .py_2()
+            .gap_1()
+            .py_1p5()
             .children(feeds.into_iter().map(|feed| {
                 let url = feed.url.clone();
                 let selected = self.selected.contains(&url);
                 Checkbox::new(url.clone())
+                    .gap_1p5()
                     .checked(selected)
                     .label(format!("{} — {}", feed.title, feed.url))
                     .on_click(cx.listener(move |this, checked, _, cx| {
@@ -2107,69 +2130,65 @@ impl Render for ManageTagsView {
             let app = app.read(cx);
             (app.tags.clone(), app.settings.tag_colors.clone())
         });
-        v_flex()
-            .gap_1()
-            .py_2()
-            .children(tags.into_iter().map(|tag| {
-                let color = colors
-                    .get(&tag)
-                    .and_then(|color| Hsla::parse_hex(color).ok())
-                    .unwrap_or_else(|| {
-                        Hsla::parse_hex(&default_color_for_tag(&tag))
-                            .unwrap_or_else(|_| cx_fallback())
-                    });
-                let rename_app = self.app.clone();
-                let color_app = self.app.clone();
-                let delete_app = self.app.clone();
-                let rename_tag = tag.clone();
-                let color_tag = tag.clone();
-                let delete_tag = tag.clone();
-                h_flex()
-                    .gap_2()
-                    .items_center()
-                    .child(pill(&tag, color, cx))
-                    .child(div().flex_1())
-                    .child(
-                        Button::new(format!("rename-tag-{tag}"))
-                            .xsmall()
-                            .label("Rename…")
-                            .on_click(move |_, window, cx| {
-                                let tag = rename_tag.clone();
-                                rename_app
-                                    .update(cx, |this, cx| {
-                                        this.open_rename_tag(tag, window, cx);
-                                    })
-                                    .ok();
-                            }),
-                    )
-                    .child(
-                        Button::new(format!("color-tag-{tag}"))
-                            .xsmall()
-                            .label("Recolor…")
-                            .on_click(move |_, window, cx| {
-                                let tag = color_tag.clone();
-                                color_app
-                                    .update(cx, |this, cx| {
-                                        this.open_color_tag(tag, window, cx);
-                                    })
-                                    .ok();
-                            }),
-                    )
-                    .child(
-                        Button::new(format!("delete-tag-{tag}"))
-                            .xsmall()
-                            .danger()
-                            .label("Delete")
-                            .on_click(move |_, window, cx| {
-                                let tag = delete_tag.clone();
-                                delete_app
-                                    .update(cx, |this, cx| {
-                                        this.confirm_delete_tag(tag, window, cx);
-                                    })
-                                    .ok();
-                            }),
-                    )
-            }))
+        v_flex().gap_1().children(tags.into_iter().map(|tag| {
+            let color = colors
+                .get(&tag)
+                .and_then(|color| Hsla::parse_hex(color).ok())
+                .unwrap_or_else(|| {
+                    Hsla::parse_hex(&default_color_for_tag(&tag)).unwrap_or_else(|_| cx_fallback())
+                });
+            let rename_app = self.app.clone();
+            let color_app = self.app.clone();
+            let delete_app = self.app.clone();
+            let rename_tag = tag.clone();
+            let color_tag = tag.clone();
+            let delete_tag = tag.clone();
+            h_flex()
+                .gap_1()
+                .items_center()
+                .child(pill(&tag, color, cx))
+                .child(div().flex_1())
+                .child(
+                    Button::new(format!("rename-tag-{tag}"))
+                        .xsmall()
+                        .label("Rename…")
+                        .on_click(move |_, window, cx| {
+                            let tag = rename_tag.clone();
+                            rename_app
+                                .update(cx, |this, cx| {
+                                    this.open_rename_tag(tag, window, cx);
+                                })
+                                .ok();
+                        }),
+                )
+                .child(
+                    Button::new(format!("color-tag-{tag}"))
+                        .xsmall()
+                        .label("Recolor…")
+                        .on_click(move |_, window, cx| {
+                            let tag = color_tag.clone();
+                            color_app
+                                .update(cx, |this, cx| {
+                                    this.open_color_tag(tag, window, cx);
+                                })
+                                .ok();
+                        }),
+                )
+                .child(
+                    Button::new(format!("delete-tag-{tag}"))
+                        .xsmall()
+                        .danger()
+                        .label("Delete")
+                        .on_click(move |_, window, cx| {
+                            let tag = delete_tag.clone();
+                            delete_app
+                                .update(cx, |this, cx| {
+                                    this.confirm_delete_tag(tag, window, cx);
+                                })
+                                .ok();
+                        }),
+                )
+        }))
     }
 }
 
@@ -2223,6 +2242,7 @@ impl Render for TagPickerView {
             let selected = self.selected.contains(&tag);
             let toggle_tag = tag.clone();
             Checkbox::new(format!("tag-{tag}"))
+                .gap_1p5()
                 .checked(selected)
                 .label(tag)
                 .on_click(cx.listener(move |this, checked, _, cx| {
@@ -2234,9 +2254,9 @@ impl Render for TagPickerView {
                     cx.notify();
                 }))
         });
-        v_flex().gap_2().py_2().children(checkboxes).child(
+        v_flex().gap_1().py_1p5().children(checkboxes).child(
             h_flex()
-                .gap_2()
+                .gap_1p5()
                 .child(Input::new(&self.new_tag).flex_1())
                 .child(Button::new("add-tag").label("Add").on_click(cx.listener(
                     |this, _, window, cx| {
@@ -2264,7 +2284,7 @@ fn row_date(date: String, cx: &App) -> impl IntoElement {
         .overflow_hidden()
         .text_ellipsis()
         .flex_shrink(1_000_000_000.)
-        .text_sm()
+        .text_size(rems(0.8))
         .text_color(cx.theme().muted_foreground)
         .child(date)
 }
@@ -2276,7 +2296,7 @@ fn pill(tag: &str, color: Hsla, cx: &App) -> impl IntoElement {
         .min_w(rems(1.5))
         .flex_shrink(1_000_000.)
         .px_1()
-        .py_0p5()
+        .py(rems(0.05))
         .rounded_md()
         .border_1()
         .border_color(color)

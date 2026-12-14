@@ -293,6 +293,15 @@ shown
 resolve consistently
 **And** tag colours remain the stored data colours
 
+**Scenario: the UI uses compact spacing**
+**Given** the main window at any theme font size
+**When** the tree, toolbar, status bar and dialogs render
+**Then** text uses a 1.35 line height instead of GPUI's taller default
+**And** feed and entry rows use tighter horizontal and vertical padding and
+gaps, with compact pill padding
+**And** toolbar, menu bar, status bar and dialog content gaps follow the same
+compact rem-based spacing so they scale with zoom
+
 ### Keyboard shortcuts
 
 **Scenario: a shortcut is pressed**
@@ -327,6 +336,13 @@ focused
 `WindowOptions` sets a single window titled "Feeds" (800×600, min 480×360,
 app id `com.phagenlocher.feeds`). `gpui_kit::open_window` mounts the dialog,
 sheet and notification layers above the application view.
+
+Spacing is compact and rem-based so it scales with zoom. `AppRoot` and each
+dialog set `line_height(relative(1.35))`; list rows override GPUI Kit's
+`ListItem` padding with `px_1p5()` and `py(rems(0.2))` and use `gap_1()`
+between row items. Dates use `rems(0.8)` and pills use `py(rems(0.05))`. The
+toolbar uses `px_1() py_1()`, the status bar `px_1p5() py_0p5()`, the in-window
+menu bar `h_7()`, and dialog footers/rows use `gap_1p5()`/`gap_1()`.
 
 ### Menus
 
