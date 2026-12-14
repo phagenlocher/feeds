@@ -37,14 +37,17 @@ use services::FeedService;
 )]
 pub fn run() {
     let args = Args::parse();
-    let level = if args.verbose {
-        tracing::Level::DEBUG
+    // GPUI Kit probes the installed monospace font by resolving a family that
+    // cannot exist, and GPUI logs that deliberate miss as a warning. Hide it
+    // from the default logs; `-v` still shows it.
+    let filter = if args.verbose {
+        tracing_subscriber::EnvFilter::new("debug")
     } else {
-        tracing::Level::INFO
+        tracing_subscriber::EnvFilter::new("info,gpui::text_system=error")
     };
     drop(
         tracing_subscriber::fmt()
-            .with_max_level(level)
+            .with_env_filter(filter)
             .with_target(false)
             .try_init(),
     );
