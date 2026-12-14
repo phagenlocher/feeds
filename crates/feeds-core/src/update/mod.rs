@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::http::{self, ConditionalHeaders};
 use crate::parse;
-use crate::store::{Store, UpdateOutcome, DEFAULT_UPDATE_INTERVAL_MINUTES};
+use crate::store::{DEFAULT_UPDATE_INTERVAL_MINUTES, Store, UpdateOutcome};
 
 /// Caching info persisted for conditional GETs.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

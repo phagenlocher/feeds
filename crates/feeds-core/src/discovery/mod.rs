@@ -19,7 +19,7 @@ pub mod youtube;
 
 use std::time::Duration;
 
-use reqwest::{header, Client, Response};
+use reqwest::{Client, Response, header};
 
 use crate::error::Result;
 use crate::http::{self, ConditionalHeaders};

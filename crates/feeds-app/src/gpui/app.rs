@@ -15,6 +15,7 @@ use feeds_core::tags::default_color_for_tag;
 use feeds_core::{DiscoveredFeed, FeedNode, Settings, TagColors, TagFilter};
 use futures::StreamExt;
 use gpui_kit::component::{
+    ActiveTheme as _, Colorize as _, IndexPath, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants},
     checkbox::Checkbox,
     color_picker::{ColorPicker, ColorPickerState},
@@ -25,7 +26,7 @@ use gpui_kit::component::{
     menu::{AppMenuBar, ContextMenuExt, DropdownMenu},
     status_bar::StatusBar,
     theme::Theme,
-    v_flex, ActiveTheme as _, Colorize as _, IndexPath, Sizable as _, WindowExt as _,
+    v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -36,8 +37,8 @@ use super::actions::{
     ToggleSearch, ToggleTagFilter, UpdateFeed, UpdateFeeds, ZoomIn, ZoomOut, ZoomReset,
 };
 use super::model::dates::format_date;
-use super::model::rows::{build_rows, Row, Selection};
-use super::model::search::{byte_ranges, entry_key, SearchState};
+use super::model::rows::{Row, Selection, build_rows};
+use super::model::search::{SearchState, byte_ranges, entry_key};
 use super::services::{FeedService, UpdateEvent};
 
 /// Tighter line height than GPUI's golden-ratio default, matching the
@@ -2289,7 +2290,7 @@ fn row_date(date: String, cx: &App) -> impl IntoElement {
         .child(date)
 }
 
-fn pill(tag: &str, color: Hsla, cx: &App) -> impl IntoElement {
+fn pill(tag: &str, color: Hsla, cx: &App) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let text_color = tag_text_color(color, theme.background, theme.foreground);
     div()
@@ -2353,8 +2354,8 @@ fn cx_fallback() -> Hsla {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::component::Colorize as _;
     use gpui_kit::Hsla;
+    use gpui_kit::component::Colorize as _;
 
     use super::tag_text_color;
 

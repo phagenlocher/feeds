@@ -82,9 +82,11 @@ async fn probes_common_paths_as_fallback() {
 
     let url = server.url("/");
     let feeds = discovery::discover_feeds(&client(), &url).await.unwrap();
-    assert!(feeds
-        .iter()
-        .any(|feed| feed.title == "Probed" && feed.url.ends_with("/feed")));
+    assert!(
+        feeds
+            .iter()
+            .any(|feed| feed.title == "Probed" && feed.url.ends_with("/feed"))
+    );
 }
 
 #[tokio::test]

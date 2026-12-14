@@ -16,10 +16,10 @@ pub mod store;
 pub mod tags;
 pub mod update;
 
-pub use api::{default_data_dir, Feeds};
+pub use api::{Feeds, default_data_dir};
 pub use error::{Error, Result};
 pub use models::{
-    newest_entry_date, DiscoveredFeed, Entry, Feed, FeedNode, ParsedEntry, ParsedFeed,
+    DiscoveredFeed, Entry, Feed, FeedNode, ParsedEntry, ParsedFeed, newest_entry_date,
 };
 pub use settings::Settings;
 pub use store::{Store, TagFilter, UpdateOutcome};

@@ -47,18 +47,18 @@ pub async fn try_youtube(client: &Client, url: &str) -> Vec<DiscoveredFeed> {
     // /c/NAME or /@HANDLE
     if let Some(rest) = path.strip_prefix("/c/").or_else(|| path.strip_prefix("/@")) {
         let name = first_segment(rest);
-        if !name.is_empty() {
-            if let Some(channel_id) = resolve_channel_id(client, url).await {
-                return channel_feed(client, &channel_id).await;
-            }
+        if !name.is_empty()
+            && let Some(channel_id) = resolve_channel_id(client, url).await
+        {
+            return channel_feed(client, &channel_id).await;
         }
     }
 
     // /watch?v=VIDEO_ID
-    if path == "/watch" {
-        if let Some((_, id)) = parsed.query_pairs().find(|(k, _)| k == "v") {
-            return feed_from_video_id(client, &id).await;
-        }
+    if path == "/watch"
+        && let Some((_, id)) = parsed.query_pairs().find(|(k, _)| k == "v")
+    {
+        return feed_from_video_id(client, &id).await;
     }
 
     // /shorts/ID and /embed/ID

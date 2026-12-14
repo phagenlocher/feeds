@@ -5,11 +5,11 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 use chrono::{DateTime, Utc};
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::datetime;
 use crate::error::{Error, Result};
-use crate::models::{newest_entry_date, Entry, Feed, FeedNode, ParsedFeed};
+use crate::models::{Entry, Feed, FeedNode, ParsedFeed, newest_entry_date};
 
 /// Current on-disk schema version.
 pub const SCHEMA_VERSION: i64 = 1;

@@ -13,7 +13,7 @@
 Agents may not use any other just commands.
 
 ## Conventions
-- Rust 2021 edition, stable toolchain (Rust 1.100+ is required by GPUI Kit).
+- Rust 2024 edition, stable toolchain (Rust 1.100+ is required by GPUI Kit).
 - `feeds-core` is GUI-agnostic; `feeds-app` is the GPUI Kit shell.
 - Logging uses `tracing`: `tracing::info!` for user actions, DB writes and
   state changes, and `tracing::warn!` for recoverable errors. Most core modules

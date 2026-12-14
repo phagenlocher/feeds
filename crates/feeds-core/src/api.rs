@@ -12,7 +12,7 @@ use crate::http;
 use crate::models::{DiscoveredFeed, Entry, Feed, FeedNode};
 use crate::settings::{self, Settings};
 use crate::store::{Store, TagFilter, UpdateOutcome};
-use crate::{opml, tags, update, USER_AGENT};
+use crate::{USER_AGENT, opml, tags, update};
 
 /// The default data directory (`~/.feeds`).
 pub fn default_data_dir() -> PathBuf {
