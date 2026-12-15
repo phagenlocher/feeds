@@ -41,8 +41,8 @@ use super::model::rows::{Row, Selection, build_rows};
 use super::model::search::{SearchState, byte_ranges, entry_key};
 use super::services::{FeedService, UpdateEvent};
 
-/// Tighter line height than GPUI's golden-ratio default, matching the
-/// compact density of the previous UI at every zoom level.
+/// Tighter line height than GPUI's golden-ratio default for compact rows
+/// and dialogs at every zoom level.
 const UI_LINE_HEIGHT: f32 = 1.35;
 
 /// Status-bar state.
