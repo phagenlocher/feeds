@@ -1,7 +1,7 @@
 # feeds
 
 **feeds** is a lightweight desktop RSS/Atom/JSON Feed **indexer**, written in
-Rust with a [Tauri v2](https://tauri.app) shell and a Svelte frontend.
+Rust with a native [GPUI Kit](https://gpui-kit.com) interface.
 
 It fetches feed metadata, catalogs entries, and tracks read/unread state,
 but never renders the content; delegating it to the browser.
@@ -37,26 +37,28 @@ keeping track of what feed entries you have seen or not.
 
 ### Requirements
 
-* Rust (stable)
-* [`just`](https://just.systems) — most build and development commands below
-  are `just` recipes
-* Node.js 18.12+ with corepack; the frontend is built with **pnpm 10** (pinned in
-  `crates/feeds-app/ui/package.json`), so `npm` is not supported
-* Linux only: `webkit2gtk-4.1`, `libsoup-3.0`, `gtk+-3.0` and OpenSSL
-  (`libssl-dev`) development packages
-* Linux only, for building the installers: `librsvg2-dev` and `patchelf`
+* Rust 1.100 or newer (required by GPUI Kit 0.13)
+* A GPU with a working Vulkan or OpenGL driver, and a Wayland or X11 session
+* Linux build dependencies (Ubuntu 24.04):
+
+  ```sh
+  sudo apt install build-essential clang pkg-config libfontconfig-dev \
+    libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev \
+    libx11-xcb-dev libssl-dev libzstd-dev libasound2-dev libvulkan1
+  ```
+
+* `xdg-desktop-portal` with a file-chooser backend for OPML import/export
 
 ### Build & run
 
 ```sh
-just ui-install     # install frontend dependencies (first time only)
-just run            # build and launch the app
+just run
 ```
 
 Release build:
 
 ```sh
-just build          # cargo build --release --workspace --features feeds-app/custom-protocol
+just build          # cargo build --release --workspace
 ```
 
 Install the release binary into `~/.local/bin`:
@@ -65,12 +67,14 @@ Install the release binary into `~/.local/bin`:
 just install
 ```
 
-Tauri bundles (installers):
+Build the Linux packages (deb, AppImage, RPM):
 
 ```sh
-just bundle         # every bundle format (requires the `tauri` CLI)
-just appimage       # portable Linux AppImage (installs the `tauri` CLI if missing)
+just bundle
 ```
+
+This requires `cargo-packager` and `cargo-generate-rpm`; the recipe installs
+them on first use.
 
 ## Data
 
@@ -83,16 +87,8 @@ just appimage       # portable Linux AppImage (installs the `tauri` CLI if missi
 
 ```sh
 just format   # cargo fmt --all
-just lint     # build the frontend, then cargo clippy --workspace --all-targets -- -D warnings
-just test     # build the frontend, then cargo test --workspace
-```
-
-Frontend:
-
-```sh
-just ui-install   # install dependencies
-just ui-build     # production build into crates/feeds-app/ui/dist
-cd crates/feeds-app/ui && corepack pnpm dev   # dev server on :1420
+just lint     # cargo clippy --workspace --all-targets -- -D warnings
+just test     # cargo test --workspace
 ```
 
 Third-party notices (regenerate `THIRD-PARTY-NOTICES`, which is attached to
@@ -105,3 +101,15 @@ just notices
 Behaviour is specified in [`specs/`](specs/); parsing, storage, updating and
 discovery are developed test-first.
 
+## Architecture
+
+* `crates/feeds-core` — parsing, storage, updating and discovery. GUI-agnostic.
+* `crates/feeds-app` — the GPUI Kit desktop shell:
+  - `src/gpui/` — views, actions, menus, dialogs, single-instance handling
+  - `src/gpui/services.rs` — the tokio worker bridge to `feeds-core`
+  - `src/gpui/model/` — pure, testable tree/search/date helpers
+
+All `feeds-core` work runs on the owned tokio runtime; the GPUI thread only
+renders and handles input. The app bundles Noto Sans Regular/Bold so unread
+bold text renders consistently across systems; its OFL license is in
+`crates/feeds-app/assets/fonts/OFL.txt`.

@@ -3,50 +3,33 @@ list-recipes:
     @just --list
 
 
-# Install frontend dependencies (always via corepack's pnpm)
-ui-install:
-    cd crates/feeds-app/ui && corepack pnpm install
-
-# Build the frontend into crates/feeds-app/ui/dist
-ui-build: ui-install
-    cd crates/feeds-app/ui && corepack pnpm build
-
-# Alias ensuring the embedded frontend exists before cargo builds the app
-_ui: ui-build
-
 # Format all files
 format:
     cargo fmt --all
 
 # Lint all files
-lint: _ui
+lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
 # Run all tests
-test: _ui
+test:
     cargo test --workspace
 
 # Build a release binary (workspace)
-build: _ui
-    cargo build --release --workspace --features feeds-app/custom-protocol
-
-# Build all Tauri bundles (requires the tauri CLI)
-bundle: ui-build
-    cd crates/feeds-app && cargo tauri build
-
-# Build a portable Linux AppImage (installs the tauri CLI on first use)
-appimage: ui-build
-    @command -v cargo-tauri >/dev/null 2>&1 || cargo install tauri-cli
-    cd crates/feeds-app && cargo tauri build --bundles appimage
-    @echo "AppImage: target/release/bundle/appimage/"
+build:
+    cargo build --release --workspace
 
 # Build and install the app binary to ~/.local/bin
 install: build
-    cp target/release/feeds-app ~/.local/bin/feeds
+    cp target/release/feeds ~/.local/bin/feeds
+
+# Build the Linux packages (deb, AppImage, RPM)
+bundle:
+    ./scripts/package-linux.sh
 
 # Run the app with given arguments
-run *args: _ui
-    cargo run -p feeds-app --features custom-protocol -- {{args}}
+run *args:
+    cargo run -p feeds-app -- {{args}}
 
 # Regenerate THIRD-PARTY-NOTICES (installs cargo-about on first use)
 notices:

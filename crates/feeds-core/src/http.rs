@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use backon::{ExponentialBuilder, Retryable};
-use reqwest::{header, Client, Response};
+use reqwest::{Client, Response, header};
 
 use crate::error::{Error, Result};
 

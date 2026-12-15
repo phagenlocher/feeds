@@ -1,25 +1,24 @@
-# GUI (Tauri + Svelte)
+# GUI (GPUI Kit)
 
 ## Context
 
-feeds uses **[Tauri v2](https://tauri.app)** for the desktop shell and a
-**Svelte + TypeScript** frontend rendered in the system webview.
-
-The GUI holds no database or feed-fetching logic: most operations invoke a Tauri
-command that calls into `feeds-core`, while file pickers, the browser opener and
-the clipboard use Tauri plugins, and OPML files are read or written through the
-`read_file` / `write_file` commands.
+feeds uses **[GPUI Kit](https://gpui-kit.com)** for its native desktop UI. The
+application is a single Rust process; there is no webview and no IPC between the
+UI and `feeds-core`.
 
 ```
-Webview (Svelte)                         Rust (feeds-app)
-┌───────────────────────────┐            ┌──────────────────────────────┐
-│ App.svelte                │  invoke →  │ #[tauri::command] commands.rs │
-│  - tree (feeds + entries) │  ← events  │   ↓                           │
-│  - context menus, dialogs │            │ AppState { Feeds, busy }      │
-│  - search / tag filter    │            │   ↓                           │
-│  - status bar             │            │ feeds-core (store/update/…)   │
-└───────────────────────────┘            └──────────────────────────────┘
+GPUI Kit foreground                       tokio worker
+┌───────────────────────────────┐         ┌───────────────────────────────┐
+│ AppRoot                       │         │ FeedService                   │
+│  - List<TreeDelegate>         │ ──────→ │  - Arc<Feeds>                  │
+│  - InputState / Search        │         │  - rusqlite on spawn_blocking │
+│  - dialogs, menus, status bar │ ←────── │  - reqwest on tokio           │
+└───────────────────────────────┘ events  └───────────────────────────────┘
 ```
+
+`AppRoot` renders the tree, toolbar, menu bar, dialogs and status bar. All
+database, discovery and update work runs on an owned multi-thread tokio runtime
+via `src/gpui/services.rs`; only plain data crosses back to the GPUI thread.
 
 ## Behaviour
 
@@ -27,40 +26,43 @@ Webview (Svelte)                         Rust (feeds-app)
 
 **Scenario: the main window opens**
 **Given** the app is launched
-**When** `feeds_app::run()` has completed setup
+**When** `feeds_app::gpui::run()` has completed setup
 **Then** a single window titled "Feeds" is shown at 800×600 (minimum 480×360)
-**And** it loads the built Svelte app from `ui/dist`
-**And** the native menu contains the Feed, Display and Help menus
+**And** it has the app id `com.phagenlocher.feeds`
+**And** the menu bar contains the Feed, Display and Help menus
 **And** the `Feeds` facade is open, the settings are read from the database, and
-the font size is applied to the native UI
+the font size is applied to the GPUI theme
+**And** the search bar is hidden
+**And** the feed tree has focus so keyboard navigation and application
+shortcuts work immediately
 
 **Scenario: a menu item is selected**
 **Given** the main window is open
-**When** the user selects a native menu item
-**Then** the frontend receives a `"menu"` event carrying the item id
-**And** `App.svelte` performs the corresponding action from the menu table in
-the Reference section
+**When** the user selects a menu item
+**Then** the corresponding GPUI action is dispatched
+**And** `AppRoot` performs the action from the menu table in the Reference
+section
 
 **Scenario: the app is started a second time**
 **Given** an instance of feeds is already running
 **When** the app is launched again
-**Then** the second process forwards to the first
-**And** the existing window is unminimised, shown and focused
+**Then** the second process connects to the first process's socket and exits
+**And** the existing window is activated
 **And** no second window is created
 
 ### Feed tree
 
 **Scenario: a feed with unread entries is rendered**
-**Given** `get_tree` returns a feed with an unread count greater than zero
-**When** the tree is rendered
-**Then** the feed row reads `"Title (N)"` in bold, where `N` is the unread count
+**Given** the tree contains a feed with an unread count greater than zero
+**When** the feed row is rendered
+**Then** it reads `"Title (N)"` in semibold, where `N` is the unread count
 **And** it shows its colored tag pills and the publication date of its newest
 entry
 
 **Scenario: a feed row shows the date of the newest entry**
-**Given** `get_tree` returns a feed whose entries carry dates
-**When** the tree is rendered
-**Then** the feed row shows the publication date of the feed's newest entry as
+**Given** the tree contains a feed whose entries carry dates
+**When** the feed row is rendered
+**Then** it shows the publication date of the feed's newest entry as
 `YYYY-MM-DD`
 **And** it never shows the feed's last-updated (last fetch) timestamp
 **And** the date is not affected by an active search filter
@@ -71,7 +73,8 @@ entry
 **When** the tree is rendered
 **Then** the feed is hidden from the tree
 **And** it remains subscribed and included in OPML exports
-**And** it reappears after a later update once it has a title or at least one entry
+**And** it reappears after a later update once it has a title or at least one
+entry
 
 **Scenario: entries are rendered**
 **Given** a feed with entries is expanded
@@ -81,7 +84,7 @@ date `YYYY-MM-DD` on the right
 **And** the author is not shown
 **And** the title is elided when it does not fit, so the date stays visible
 **And** the date is the entry's publication date
-**And** unread entries are bold
+**And** unread entries are semibold
 
 **Scenario: dates are rendered in the local time zone**
 **Given** an entry with a timestamp
@@ -93,6 +96,26 @@ date `YYYY-MM-DD` on the right
 **When** the user double-clicks it
 **Then** the entry is marked read
 **And** its URL is opened in the system browser when the entry has a link
+
+**Scenario: a row is too narrow**
+**Given** a feed row whose title, tags and date do not fit the window
+**Then** the date is truncated first
+**And** the tags are truncated after the date has collapsed
+**And** the title is truncated last
+**And** entry rows truncate their date before their title
+
+**Scenario: a feed is expanded**
+**Given** a feed row
+**When** the user clicks the disclosure triangle once
+**Then** its entries are shown or hidden
+**And** the feed row is selected
+**And** the disclosure indicator follows the expansion state
+
+**Scenario: a feed is expanded by double-clicking the row**
+**Given** a feed row
+**When** the user double-clicks the title area
+**Then** its entries are shown or hidden
+**And** a single click on the title area only selects the row
 
 ### Startup update
 
@@ -111,25 +134,48 @@ Copy URL and Update
 **When** the user opens its context menu
 **Then** the menu offers Mark Read/Unread and Copy URL
 
+**Scenario: the context menu is dismissed**
+**Given** an open context menu
+**When** the user clicks outside it, scrolls, or presses Escape
+**Then** the menu closes
+
 ### Dialogs
 
 **Scenario: a dialog is opened**
 **Given** the main window
 **When** the user triggers Add Feed, Choose feeds, Rename, Prune, Tag feed,
-Tag color, Manage tags or About
-**Then** the dialog is shown as a modal overlay
+Manage Tags, Tag color or About
+**Then** the dialog is shown as a modal overlay above the window
+**And** it appears and disappears without an entrance or exit animation
+**And** Escape closes it and focus returns to the previous control
 
 **Scenario: a tag is recolored**
 **Given** the Manage Tags or Tag color dialog
 **When** the user picks a color
-**Then** an in-app dialog offers a color input and a hex field accepting
-`#rgb` or `#rrggbb` (normalized to `#rrggbb`)
+**Then** the GPUI Kit colour picker offers a palette and a hex field accepting
+`#rrggbb`
+**And** the tag's pill is recoloured in the feed tree and in Manage Tags
+without reopening the dialog
+
+**Scenario: a tag colour is bright**
+**Given** a tag colour with low contrast against its tinted pill background
+**When** the pill is rendered
+**Then** its label uses the theme's foreground colour
+**And** tags whose colour already contrasts keep their coloured label
+
+**Scenario: a tag is renamed in the GUI**
+**Given** a tag with a stored colour
+**When** the user renames it from Manage Tags
+**Then** the renamed tag keeps that colour in the feed tree and in Manage Tags
+**And** the colour does not fall back to the default derived from the new name
 
 **Scenario: OPML import or export is chosen**
 **Given** the Feed menu
 **When** the user selects Import Feeds… or Export Feeds…
-**Then** `@tauri-apps/plugin-dialog` is used to pick the path
-**And** the file is read or written with the `read_file` / `write_file` commands
+**Then** the platform file prompt is used
+**And** the file is read or written by the application
+**And** the Linux runtime provides `xdg-desktop-portal` and a file-chooser
+backend
 
 **Scenario: several feeds are discovered**
 **Given** discovery returns more than one feed
@@ -138,12 +184,36 @@ Tag color, Manage tags or About
 
 ### Search and tag filter
 
+**Scenario: the search bar is hidden by default**
+**Given** the app is launched
+**Then** the search bar is not rendered
+**And** the feed tree has focus
+
+**Scenario: the search bar is toggled from the menu**
+**Given** the main window is open
+**When** the user selects Display → Show Searchbar
+**Then** the search bar is shown and focused
+**When** the user selects Display → Show Searchbar again
+**Then** the search bar is hidden and its query is cleared
+**And** the feed tree has focus
+**And** the menu toggle works for any number of repetitions
+**And** `Ctrl+F` performs the same toggle
+
+**Scenario: the tag filter stays on the right**
+**Given** the search bar is hidden
+**When** the user shows the tag filter
+**Then** the tag filter is right-aligned in the toolbar
+**When** the search bar is also shown
+**Then** the search bar takes the remaining width to the left of the tag filter
+
 **Scenario: the user searches for text**
 **Given** the search bar is visible
 **When** the user types a query
-**Then** all entry titles are sent to `fuzzy_filter` in one call on every input
+**Then** all entry titles are matched with `feeds_core::fuzzy::find_matches` on
+the worker runtime on every input
 **And** non-matching rows are hidden
 **And** feeds with no visible entries are hidden
+**And** stale results from an earlier query are discarded
 
 **Scenario: the search is substring-oriented**
 **Given** the search bar is visible
@@ -165,20 +235,12 @@ even though they share letters with the query
 **And** the matched part of each entry title is highlighted
 **And** clearing the query restores the expansion state from before the search
 
-**Scenario: the search results stay in sync with the query**
-**Given** the search query changes
-**When** the tree re-renders
-**Then** filtering is applied through the reactive `visibleNodes` derivation in
-`App.svelte`
-**And** it is not applied through helper functions called from the template,
-because Svelte cannot see a function's dependencies and would not re-evaluate a
-template expression that called a helper such as `feedVisible(node)` when the
-query changed
-
 **Scenario: the tag filter changes**
 **Given** the tag filter is set to `""`, `"__untagged__"` or a tag name
 **When** the filter changes
-**Then** the tree is reloaded with `get_tree(filter)`
+**Then** the tree is reloaded with the corresponding `TagFilter`
+**And** a filter whose tag no longer exists resets to All before the tree is
+reloaded
 
 ### Zoom
 
@@ -190,18 +252,10 @@ query changed
 **Scenario: the user zooms in, out or resets**
 **Given** the UI is visible
 **When** the user presses `Ctrl++` (or `Ctrl+=`), `Ctrl+-` or `Ctrl+0`
-**Then** the font size changes, is clamped to a minimum of 6 px, and is
+**Then** the theme font size changes, is clamped to a minimum of 6 px, and is
 persisted to the database
-**And** the `--font-size` CSS variable is updated
-**And** on Linux the native GTK menu bar and its popups are updated by
-`feeds-app::native::apply_font_size` to the same pixel size
-**And** macOS/Windows menus are left to the OS and cannot be resized
-
-**Scenario: shortcuts are handled in the webview**
-**Given** the zoom shortcuts
-**When** they are dispatched
-**Then** they are handled by `onKey` in the webview rather than as native menu
-accelerators, because `+` has no accelerator code (it is Shift+`=`)
+**And** the GPUI Kit `Root` applies the theme font size as the window's rem size,
+so text, controls, spacing and icons scale together
 
 ### Status bar
 
@@ -223,7 +277,7 @@ reporting its own result
 shown
 
 **Scenario: a feed fails to update**
-**Given** `update_feeds` returns an `UpdateReport` with `failed` entries
+**Given** an update report with `failed` entries
 **When** the update finishes
 **Then** the status bar reads `Failed to update <feed title>: <reason>`
 **And** a summary is shown when several feeds failed
@@ -233,148 +287,139 @@ shown
 
 **Scenario: the system theme is used**
 **Given** the app is running
-**When** the system light/dark palette changes
-**Then** all colors update through CSS variables mapped to the system palette
-(`Canvas`, `CanvasText`, `Highlight`, `HighlightText`) and `color-mix`
-**And** theme colors are not hardcoded (the modal backdrop and menu shadow use
-translucent black)
+**When** the system light/dark appearance changes
+**Then** GPUI Kit's active theme follows the window appearance
+**And** the app uses the bundled Noto Sans family so regular and bold weights
+resolve consistently
+**And** tag colours remain the stored data colours
+
+**Scenario: the UI uses compact spacing**
+**Given** the main window at any theme font size
+**When** the tree, toolbar, status bar and dialogs render
+**Then** text uses a 1.35 line height instead of GPUI's taller default
+**And** feed and entry rows use tighter horizontal and vertical padding and
+gaps, with compact pill padding
+**And** toolbar, menu bar, status bar and dialog content gaps follow the same
+compact rem-based spacing so they scale with zoom
 
 ### Keyboard shortcuts
 
 **Scenario: a shortcut is pressed**
-**Given** the main window has focus
+**Given** the main window has focus and a view inside it has keyboard focus
 **When** the user presses a key from the shortcut table in the Reference section
 **Then** the corresponding action is performed
 **And** `Escape` first clears the search bar, then closes menus and dialogs
+**And** `Enter` opens the selected entry only when no dialog or text input is
+focused
+**And** zoom shortcuts work while a text input is focused
 
 ## Reference
 
 ### Entry point
 
-`crates/feeds-app/src/main.rs` calls `feeds_app::run()`, which:
+`crates/feeds-app/src/main.rs` calls `feeds_app::gpui::run()`, which:
 
 1. Parses CLI arguments with `clap` (`-d/--data-dir`, `-v/--verbose`;
    `--version` is provided by `clap`).
 2. Initialises `tracing-subscriber`.
-3. Registers plugins: `single-instance`, `opener`, `dialog`,
-   `clipboard-manager`.
-4. In `setup`: opens the `Feeds` facade, reads the settings from the
-   database, applies the font size to the native UI, and installs the native
-   menu.
-5. Registers the command handler and runs the Tauri app.
+3. Claims the single-instance socket (second launches exit after activating the
+   first).
+4. Opens the `Feeds` facade and reads the settings from the database.
+5. Starts `gpui_kit::application().with_assets(gpui_kit::assets::Assets)`.
+6. In `run`: `gpui_kit::init(cx)`, binds keys, initialises the theme, and opens
+   the main window with `gpui_kit::open_window` (which wraps the view in
+   `gpui_kit::base::Root`).
+7. `AppRoot::new` starts the background tree/tag loads and the startup update.
 
 ### Main window
 
-`tauri.conf.json` defines a single window titled "Feeds" (800×600, min 480×360).
-The webview loads the built Svelte app (`ui/dist`).
+`WindowOptions` sets a single window titled "Feeds" (800×600, min 480×360,
+app id `com.phagenlocher.feeds`). `gpui_kit::open_window` mounts the dialog,
+sheet and notification layers above the application view.
 
-### Native menu
+Spacing is compact and rem-based so it scales with zoom. `AppRoot` and each
+dialog set `line_height(relative(1.35))`; list rows override GPUI Kit's
+`ListItem` padding with `px_1p5()` and `py(rems(0.2))` and use `gap_1()`
+between row items. Dates use `rems(0.8)` and pills use `py(rems(0.05))`. The
+toolbar uses `px_1() py_1()`, the status bar `px_1p5() py_0p5()`, the in-window
+menu bar `h_7()`, and dialog footers/rows use `gap_1p5()`/`gap_1()`.
 
-`crates/feeds-app/src/menu.rs` builds the menu; menu events are emitted to the
-frontend as a `"menu"` event carrying the item id, which `App.svelte` handles:
+### Menus
+
+`crates/feeds-app/src/gpui/menus.rs` installs the same definitions in the GPUI
+Kit menu registry (used by `AppMenuBar` on Linux/Windows) and in the native
+macOS menu bar:
 
 | Menu | Items |
 |------|-------|
 | Feed | Add Feed (`Ctrl+N`), Update Feeds (`Ctrl+R`), Export Feeds…, Import Feeds… |
-| Display | Show Searchbar (`Ctrl+F`), Show Tag Filter (`Ctrl+T`), Manage Tags…, Zoom In, Zoom Out, Reset Zoom (webview shortcuts, see Zoom) |
+| Display | Show Searchbar (`Ctrl+F`), Show Tag Filter (`Ctrl+T`), Manage Tags…, Zoom In, Zoom Out, Reset Zoom |
 | Help | Report Issue, About |
 
-### Commands
+Menu items dispatch GPUI actions; shortcut hints are derived from the key
+bindings. The Linux/Windows menu bar is drawn in-window and supports F10/Alt and
+arrow-key navigation.
 
-Defined in `crates/feeds-app/src/commands.rs` and invoked from the frontend with
-`@tauri-apps/api/core`'s `invoke`.
+### Services
 
-| Command | Description |
-|---------|-------------|
-| `get_tree(filter)` | Feeds with entries, unread counts, tags and the date of the newest entry |
-| `has_feeds` | Whether any feed is subscribed |
-| `app_version` | The app version, shown in the About dialog |
-| `add_feed(url)` | Subscribe (idempotent) |
-| `delete_feed(url)` | Unsubscribe and delete entries |
-| `rename_feed(url, title)` | Set a custom display title |
-| `set_entry_read(feed, entryId, read)` | Toggle read state |
-| `mark_all_as_read(feed)` | Mark every entry read |
-| `prune_feed(feed, n)` | Keep the `n` most recent entries |
-| `discover_feeds(url)` | Run the discovery pipeline |
-| `update_feed(url)` | Fetch one feed |
-| `update_feeds(scheduled, onProgress)` | Fetch feeds concurrently; with `scheduled = true`, only feeds whose `update_after` has passed; sends `UpdateProgress { done, total }` on the channel as feeds finish |
-| `get_tag_keys` / `get_feed_tags` / `set_feed_tags` | Tag queries and updates |
-| `default_tag_colors(tags)` | Deterministic colors for tags without a stored one |
-| `rename_tag(old, new)` / `delete_tag(tag)` | Global tag operations |
-| `get_settings` | The font size and the tag colors |
-| `set_font_size(size)` | Persist the font size and apply it to the native UI |
-| `set_tag_color(tag, color)` | Persist the color of a single tag |
-| `export_opml` / `import_opml(xml)` | OPML import/export |
-| `read_file(path)` / `write_file(path, contents)` | File helpers for OPML dialogs |
-| `fuzzy_filter(query, texts)` | Rust-side Indel/LCS partial-ratio matching; returns highlight spans per matching title |
+`crates/feeds-app/src/gpui/services.rs` owns an `Arc<Feeds>` and a tokio runtime.
+UI code never calls `Feeds` directly.
 
-Async commands (`discover_feeds`, `update_feed`, `update_feeds`) run on Tauri's
-async runtime.
+| UI operation | Service call |
+|---|---|
+| Load tree | `FeedService::tree(TagFilter)` → `Feeds::get_feed_nodes` |
+| Tag keys | `FeedService::tag_keys` |
+| Add/delete/rename feed | `FeedService::add_feed` / `delete_feed` / `rename_feed` |
+| Read state | `set_entry_read` / `mark_all_as_read` |
+| Prune | `prune_feed` |
+| Tags | `get_feed_tags` (via the node) / `set_feed_tags` / `rename_tag` / `delete_tag` |
+| Settings | `settings` / `set_font_size` / `set_tag_color` |
+| Discovery/update | `discover_feeds` / `update_feed` / `update_feeds` |
+| OPML | `export_opml` / `import_opml` |
+| Fuzzy filter | `feeds_core::fuzzy::find_matches` on the GPUI background executor |
+| File I/O | `std::fs` on the tokio runtime, only for paths from a GPUI prompt |
 
-`update_feeds` receives a `tauri::ipc::Channel<UpdateProgress>` and forwards
-`feeds_core::update`'s progress callback to it. The channel is scoped to the
-invocation, so progress messages cannot leak into a later update. `App.svelte`
-renders the counter while the channel is active and clears it when the command
-resolves.
+Progress and completion for multi-feed updates arrive as `UpdateEvent`s on an
+mpsc channel owned by that invocation.
 
 ### Fuzzy matching
 
-`crates/feeds-core/src/fuzzy.rs` implements the search with normalized Indel
-(LCS) partial-ratio matching:
+`crates/feeds-core/src/fuzzy.rs` implements normalized Indel (LCS)
+partial-ratio matching:
 
 - Both strings are lowercased.
-- `ratio` is the normalized Indel similarity, derived from the longest common
-  subsequence: `(1 - (len1 + len2 - 2·LCS) / (len1 + len2)) · 100`.
-- `partial_ratio` returns the best `ratio` between the shorter string and any
-  same-length window of the longer one, plus all prefix and suffix alignments.
-  For equal-length strings it also considers prefixes and suffixes of the first
-  string.
+- `ratio` is `(1 - (len1 + len2 - 2·LCS) / (len1 + len2)) · 100`.
+- `partial_ratio` returns the best ratio between the shorter string and any
+  same-length window of the longer one, plus prefix and suffix alignments.
 - A token matches when its `partial_ratio` with the title is at least 85.
-- The query is split on whitespace and every token must match the title
-  independently, so `defeat return` matches “Defeating Return Type
-  Polymorphism”. Each token's best alignment is highlighted.
-- `fuzzy_filter` returns, for each title, the character spans of the token
-  alignments in the original title (an empty list when it does not match). The
-  frontend splits the title on those spans and renders the matches inside
-  `<mark>`; offsets count Unicode scalar values, so the UI splits titles with
-  `Array.from`.
-- While `filterText` is non-empty, `visibleNodes` renders feeds with matching
-  entries as expanded. `expanded` itself is not modified, so clearing the query
-  restores the previous tree state.
+- Every whitespace-separated query token must match the title independently.
+- `find_matches` returns character spans; the UI converts them to UTF-8 byte
+  ranges for GPUI `TextRun` highlights.
+- While a query is active, feeds with matching entries render expanded without
+  mutating the user's expansion set.
 
-### Frontend state
+### Root state
 
-`crates/feeds-app/ui/src/App.svelte` is a single Svelte component holding the UI
-state:
+`crates/feeds-app/src/gpui/app.rs`:
 
 | State | Purpose |
 |-------|---------|
-| `nodes` | Feeds + entries from `get_tree` |
-| `expanded` | Set of expanded feed URLs |
-| `selected` | Currently selected feed/entry |
-| `filterText` / `hidden` | Search query and its fuzzy result set |
-| `matchSpans` | Highlight span for each matching entry title |
-| `tagFilter` | `""`, `"__untagged__"`, or a tag name |
-| `tagKeys` | All tag names, used by the tag filter and dialogs |
-| `showSearch` / `showTagFilter` | Visibility of the search bar and the tag filter |
-| `settings` | Font size and tag colors |
-| `previewColors` | Deterministic colors for tags without a stored color |
-| `busy` / `status` | Operation state and status-bar text |
-| `contextMenu` | Open context menu and its target |
-| dialog state (`addDialog`, `addChoices`, `renameDialog`, `pruneDialog`, `tagDialog`, `manageDialog`, `colorDialog`, `aboutDialog`) | Open modal and its inputs |
-| `version` | App version, shown in the About dialog |
+| `tree: Entity<ListState<TreeDelegate>>` | flattened feeds + entries |
+| `search: Entity<InputState>` | search query input |
+| `add_input` / `dialog_input` | Add Feed and shared text-dialog inputs |
+| `tag_picker` / `manage_tags` | tag and manage-tag dialog content |
+| `color_picker` / `color_tag` | tag colour dialog |
+| `settings` | font size and tag colours |
+| `tag_filter` / `show_tag_filter` | active tag filter and its toolbar visibility |
+| `search_state` | query, hidden set, highlight spans and generation |
+| `status` | status text, busy flag, progress and timer generation |
+| `show_search` | search-bar visibility |
+| `last_confirm` | double-click detection for list rows |
+| `startup_done` | ensures one scheduled startup update |
 
-The feed visibility rule is implemented by `Store::get_visible_feeds`, as
-opposed to `Store::get_feeds` which includes unfetched feeds. A feed is visible
-when its `title` or `user_title` is non-empty, or when it has at least one
-entry.
-
-`FeedNode` is defined in `feeds-core` and assembled by
-`Store::get_feed_nodes`, which `get_tree` returns unchanged. Each node carries
-`feed`, `unread`, `tags`, `entries` and `newest_date` — the publication date of
-the feed's newest entry, or `null` when no entry carries a date. The feed row
-renders `newest_date`; the feed's own `last_updated` (the last successful fetch)
-is not shown.
+`TreeDelegate` owns the loaded `FeedNode`s, the flattened `Row` list, the
+expansion set and the selected feed/entry. The GPUI Kit `List` virtualizes the
+rows; feed and entry rows share one height.
 
 ### Keyboard shortcuts
 
@@ -385,19 +430,22 @@ is not shown.
 | `Ctrl+F` | Toggle the search bar |
 | `Ctrl+T` | Toggle the tag filter |
 | `Ctrl++` (or `Ctrl+=`) / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
-| `Enter` | Open the selected entry |
+| `Enter` | Open the selected entry (or submit a dialog) |
 | `Escape` | Clear the search bar / close menus and dialogs |
 
 ### Single instance
 
-`tauri-plugin-single-instance` ensures one process. A second launch forwards to
-the first, which unminimises, shows and focuses its window.
+`crates/feeds-app/src/gpui/single_instance.rs` binds a per-user Unix socket
+(`$XDG_RUNTIME_DIR/feeds-$USER.sock`). A second process connects and writes
+`activate`, then exits; the first process receives the message and calls
+`Window::activate_window` on its window.
 
 ### Source layout
 
-- `crates/feeds-app/src/lib.rs` — Tauri setup, plugins, command registration
-- `crates/feeds-app/src/commands.rs` — Tauri commands
-- `crates/feeds-app/src/menu.rs` — native menu
-- `crates/feeds-app/src/native.rs` — GTK font-size application
-- `crates/feeds-app/src/state.rs` — shared `AppState`
-- `crates/feeds-app/ui/src/App.svelte` — frontend
+- `crates/feeds-app/src/gpui/mod.rs` — CLI, tracing, runtime, window setup
+- `crates/feeds-app/src/gpui/app.rs` — root view, list delegate, dialogs, actions
+- `crates/feeds-app/src/gpui/services.rs` — tokio bridge to `feeds-core`
+- `crates/feeds-app/src/gpui/menus.rs` — menu definitions
+- `crates/feeds-app/src/gpui/actions.rs` — actions and key bindings
+- `crates/feeds-app/src/gpui/single_instance.rs` — socket activation
+- `crates/feeds-app/src/gpui/model/` — rows, search and date helpers

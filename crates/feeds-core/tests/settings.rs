@@ -3,8 +3,8 @@
 // Setup helpers panic on failure; the tests themselves rely on that.
 #![allow(clippy::unwrap_used)]
 
-use feeds_core::settings::{DEFAULT_FONT_SIZE, MIN_FONT_SIZE, SETTING_FONT_SIZE};
 use feeds_core::Feeds;
+use feeds_core::settings::{DEFAULT_FONT_SIZE, MIN_FONT_SIZE, SETTING_FONT_SIZE};
 
 const FEED: &str = "https://example.com/feed";
 

@@ -9,7 +9,6 @@ allow-panic-in-tests = true
 doc-valid-idents = [
     "OPML",
     "SQLite",
-    "Tauri",
     "YouTube",
     "RFC",
     "URL",

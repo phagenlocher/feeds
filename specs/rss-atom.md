@@ -187,7 +187,7 @@ feed that failed
 **Scenario: the app starts**
 **Given** feeds are subscribed
 **When** the main window mounts
-**Then** the frontend triggers `update_feeds(scheduled: true)` once
+**Then** the GPUI app triggers `update_feeds(scheduled: true)` once
 **And** the startup behaviour is specified in
 [`startup-update.md`](startup-update.md)
 
@@ -227,7 +227,7 @@ mapped onto HLS (`feeds_core::tags::default_color_for_tag`)
 **When** `Feeds::ensure_tag_colors` runs
 **Then** a color is assigned to each missing tag
 **And** the `tag_colors` table is written when something changed
-**And** the Tauri layer calls it when settings are read and after a feed's tags
+**And** the GPUI service calls it when settings are read and after a feed's tags
 are updated
 
 **Scenario: a tag is renamed**
@@ -318,7 +318,7 @@ pub struct Entry {
 }
 ```
 
-Both derive `Serialize`/`Deserialize` (they cross the Tauri IPC boundary).
+Both derive `Serialize`/`Deserialize` (they cross the core/UI boundary).
 
 `feeds_core::models::newest_entry_date(&[Entry]) -> Option<DateTime<Utc>>`
 returns the date of the newest entry of a newest-first list, skipping entries
@@ -393,12 +393,12 @@ tag's color lives in `tag_colors`.
 ### Updating
 
 `update_feeds(scheduled)` selects URLs with `feeds_to_update` and returns the
-`UpdateReport`. The frontend triggers `update_feeds(scheduled: true)` once on
+`UpdateReport`. The GPUI app triggers `update_feeds(scheduled: true)` once on
 startup, so every eligible feed gets its first update after the program
 launches. `update_urls_with_progress` and `update_feeds_with_progress` take a
 `Fn(usize, usize) + Sync` callback and report `(done, total)` before and after
-the concurrent fetches; the Tauri command forwards those counts to the
-frontend through a channel.
+the concurrent fetches; the GPUI service forwards those counts to the UI
+through a channel.
 
 HTTP retries use `backon` (3 attempts in total: the initial request plus at
 most two retries, exponential 1–10 s).
@@ -412,5 +412,5 @@ color derived from an MD5 hash of the name mapped onto HLS
 writes the table when something changed; `Feeds::rename_tag` carries the old
 name's color over to the new one, keeping the new name's existing color if the
 old tag had none, and `Feeds::delete_tag` drops the color with the tag. The
-Tauri layer calls `ensure_tag_colors` when settings are read and after a feed's
+GPUI service calls `ensure_tag_colors` when settings are read and after a feed's
 tags are updated.

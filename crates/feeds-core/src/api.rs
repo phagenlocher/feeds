@@ -1,6 +1,6 @@
 //! High-level facade tying storage, discovery and updates together.
 //!
-//! This is the main entry point used by the Tauri commands.
+//! This is the main entry point used by the GPUI application.
 
 use std::path::{Path, PathBuf};
 
@@ -12,7 +12,7 @@ use crate::http;
 use crate::models::{DiscoveredFeed, Entry, Feed, FeedNode};
 use crate::settings::{self, Settings};
 use crate::store::{Store, TagFilter, UpdateOutcome};
-use crate::{opml, tags, update, USER_AGENT};
+use crate::{USER_AGENT, opml, tags, update};
 
 /// The default data directory (`~/.feeds`).
 pub fn default_data_dir() -> PathBuf {
@@ -67,8 +67,6 @@ impl Feeds {
         &self.client
     }
 
-    // ── Subscriptions ──────────────────────────────────────────────────
-
     /// Whether any feed is subscribed.
     pub fn has_feeds(&self) -> Result<bool> {
         self.store.has_feeds()
@@ -116,8 +114,6 @@ impl Feeds {
         self.store.set_feed_user_title(url, title)
     }
 
-    // ── Entries ────────────────────────────────────────────────────────
-
     /// List entries of a feed, newest first.
     pub fn get_entries(&self, feed: &str) -> Result<Vec<Entry>> {
         self.store.get_entries(feed)
@@ -142,8 +138,6 @@ impl Feeds {
     pub fn prune_feed(&self, feed: &str, n: i64) -> Result<usize> {
         self.store.prune_feed(feed, n)
     }
-
-    // ── Tags ───────────────────────────────────────────────────────────
 
     /// Tag names of a feed.
     pub fn get_tags(&self, feed: &str) -> Result<Vec<String>> {
@@ -219,8 +213,6 @@ impl Feeds {
         Ok(changed)
     }
 
-    // ── Settings ───────────────────────────────────────────────────────
-
     /// The application settings, read from the database.
     ///
     /// Any known tag without a color is assigned a deterministic one first,
@@ -254,8 +246,6 @@ impl Feeds {
         self.store.set_tag_color(tag, color)
     }
 
-    // ── Discovery & updates ────────────────────────────────────────────
-
     /// Discover feed URLs from a page or platform URL.
     pub async fn discover_feeds(&self, url: &str) -> Result<Vec<DiscoveredFeed>> {
         discovery::discover_feeds(&self.client, url).await
@@ -283,8 +273,6 @@ impl Feeds {
     {
         update::update_feeds_with_progress(&self.store, &self.client, scheduled, progress).await
     }
-
-    // ── OPML ───────────────────────────────────────────────────────────
 
     /// Export all feeds as an OPML document.
     pub fn export_opml(&self) -> Result<String> {

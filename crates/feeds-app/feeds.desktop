@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=feeds
+Comment=RSS/Atom/JSON Feed indexer
+Exec=feeds
+Icon=feeds
+Terminal=false
+Categories=Network;News;
