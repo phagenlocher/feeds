@@ -28,5 +28,5 @@ pub use tags::TagColors;
 /// Application version, taken from `Cargo.toml`.
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// HTTP user agent, e.g. `feeds/v0.2.0`.
+/// HTTP user agent.
 pub const USER_AGENT: &str = concat!("feeds/v", env!("CARGO_PKG_VERSION"));
