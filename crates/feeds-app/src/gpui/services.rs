@@ -159,6 +159,13 @@ impl FeedService {
             .spawn_blocking(move || feeds.set_font_size(size))
     }
 
+    /// Persist the automatic update interval.
+    pub fn set_update_interval(&self, minutes: i64) -> JoinHandle<feeds_core::Result<i64>> {
+        let feeds = self.feeds.clone();
+        self.runtime
+            .spawn_blocking(move || feeds.set_update_interval(minutes))
+    }
+
     /// Persist a tag color.
     pub fn set_tag_color(&self, tag: String, color: String) -> JoinHandle<feeds_core::Result<()>> {
         let feeds = self.feeds.clone();

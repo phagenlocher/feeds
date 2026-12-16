@@ -4,7 +4,10 @@
 #![allow(clippy::unwrap_used)]
 
 use feeds_core::Feeds;
-use feeds_core::settings::{DEFAULT_FONT_SIZE, MIN_FONT_SIZE, SETTING_FONT_SIZE};
+use feeds_core::settings::{
+    DEFAULT_FONT_SIZE, DEFAULT_UPDATE_INTERVAL_MINUTES, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES,
+    SETTING_FONT_SIZE, SETTING_UPDATE_INTERVAL,
+};
 
 const FEED: &str = "https://example.com/feed";
 
@@ -19,7 +22,45 @@ fn a_fresh_database_yields_the_default_settings() {
 
     let settings = feeds.get_settings().unwrap();
     assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
+    assert_eq!(
+        settings.update_interval_minutes,
+        DEFAULT_UPDATE_INTERVAL_MINUTES
+    );
     assert!(settings.tag_colors.is_empty());
+}
+
+#[test]
+fn the_update_interval_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+
+    {
+        let feeds = open(dir.path());
+        assert_eq!(feeds.set_update_interval(15).unwrap(), 15);
+    }
+
+    let feeds = open(dir.path());
+    assert_eq!(feeds.get_settings().unwrap().update_interval_minutes, 15);
+    assert_eq!(
+        feeds.store().get_setting(SETTING_UPDATE_INTERVAL).unwrap(),
+        Some("15".to_string())
+    );
+}
+
+#[test]
+fn an_update_interval_below_the_minimum_is_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = open(dir.path());
+
+    assert_eq!(
+        feeds
+            .set_update_interval(MIN_UPDATE_INTERVAL_MINUTES - 1)
+            .unwrap(),
+        DEFAULT_UPDATE_INTERVAL_MINUTES
+    );
+    assert_eq!(
+        feeds.get_settings().unwrap().update_interval_minutes,
+        DEFAULT_UPDATE_INTERVAL_MINUTES
+    );
 }
 
 #[test]

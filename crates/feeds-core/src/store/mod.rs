@@ -10,12 +10,22 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::datetime;
 use crate::error::{Error, Result};
 use crate::models::{Entry, Feed, FeedNode, ParsedFeed, newest_entry_date};
+use crate::settings;
 
 /// Current on-disk schema version.
 pub const SCHEMA_VERSION: i64 = 1;
 
-/// Default scheduled-update interval, in minutes.
-pub const DEFAULT_UPDATE_INTERVAL_MINUTES: i64 = 60;
+/// Read the configured update interval from an open connection.
+fn stored_update_interval(conn: &Connection) -> Result<i64> {
+    let raw = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![settings::SETTING_UPDATE_INTERVAL],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(settings::parse_update_interval(raw.as_deref()))
+}
 
 const DDL: &str = r"
 CREATE TABLE IF NOT EXISTS feeds (
@@ -504,6 +514,7 @@ impl Store {
         let now_s = datetime::format(&now);
         let mut conn = self.lock();
         let tx = conn.transaction()?;
+        let interval_minutes = stored_update_interval(&tx)?;
 
         let before: i64 = tx.query_row(
             "SELECT COUNT(*) FROM entries WHERE feed = ?1",
@@ -556,9 +567,7 @@ impl Store {
                 parsed.updated.map(|d| datetime::format(&d)),
                 caching_info,
                 now_s,
-                datetime::format(
-                    &(now + chrono::Duration::minutes(DEFAULT_UPDATE_INTERVAL_MINUTES))
-                ),
+                datetime::format(&settings::next_update_time(now, interval_minutes)),
             ],
         )?;
 
@@ -592,9 +601,10 @@ impl Store {
     /// Handle a `304 Not Modified` response: push the next scheduled
     /// update forward and clear any previous error.
     pub fn apply_not_modified(&self, url: &str, now: DateTime<Utc>) -> Result<()> {
-        let next =
-            datetime::format(&(now + chrono::Duration::minutes(DEFAULT_UPDATE_INTERVAL_MINUTES)));
-        self.lock().execute(
+        let conn = self.lock();
+        let interval_minutes = stored_update_interval(&conn)?;
+        let next = datetime::format(&settings::next_update_time(now, interval_minutes));
+        conn.execute(
             "UPDATE feeds SET last_retrieved = ?2, update_after = ?3, last_exception = NULL
              WHERE url = ?1",
             params![url, datetime::format(&now), next],
@@ -632,6 +642,47 @@ impl Store {
             params![key, value],
         )?;
         Ok(())
+    }
+
+    /// Persist the automatic update interval and shift existing feed
+    /// schedules to the new interval.
+    pub fn set_update_interval(&self, minutes: i64) -> Result<i64> {
+        let minutes = settings::normalize_update_interval(minutes);
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        let old = stored_update_interval(&tx)?;
+        tx.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![settings::SETTING_UPDATE_INTERVAL, minutes.to_string()],
+        )?;
+        if old != minutes {
+            let delta = settings::update_interval_duration(minutes - old);
+            let scheduled: Vec<(String, String)> = {
+                let mut stmt = tx.prepare(
+                    "SELECT url, update_after FROM feeds WHERE update_after IS NOT NULL",
+                )?;
+                let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()?
+            };
+            for (url, after) in scheduled {
+                if let Ok(after) = datetime::parse(&after)
+                    && let Some(shifted) = after.checked_add_signed(delta)
+                {
+                    tx.execute(
+                        "UPDATE feeds SET update_after = ?2 WHERE url = ?1",
+                        params![url, datetime::format(&shifted)],
+                    )?;
+                }
+            }
+        }
+        tx.commit()?;
+        tracing::info!(
+            "setting '{key}' to '{value}'",
+            key = settings::SETTING_UPDATE_INTERVAL,
+            value = minutes
+        );
+        Ok(minutes)
     }
 
     /// Remove a persisted application setting.

@@ -134,7 +134,8 @@ imported
 **Scenario: the server answers 304 Not Modified**
 **Given** a conditional `GET` returns `304 Not Modified`
 **When** the response is handled
-**Then** `apply_not_modified` pushes `update_after` forward
+**Then** `apply_not_modified` pushes `update_after` forward to now + the
+configured update interval
 
 **Scenario: the server returns a feed**
 **Given** a conditional `GET` returns a feed body
@@ -143,7 +144,8 @@ imported
 disturbing read state
 **And** the new `caching_info` is persisted
 **And** `last_exception` is cleared
-**And** `update_after` is set to now + 60 minutes
+**And** `update_after` is set to now + the configured update interval
+(default 60 minutes)
 
 **Scenario: an update fails**
 **Given** fetching a feed (including reading the response body), checking its
@@ -256,9 +258,11 @@ Tag **colors** are stored in the `tag_colors` table of the database.
 **Scenario: the settings are read**
 **Given** a database
 **When** `Feeds::get_settings` is called
-**Then** the font size and the tag colors are read from the database
+**Then** the font size, update interval and tag colors are read from the database
 **And** a font size that was never stored falls back to 14 px
 **And** a stored font size below 6 px falls back to 14 px
+**And** an update interval that was never stored falls back to 60 minutes
+**And** a stored update interval below 1 minute falls back to 60 minutes
 
 **Scenario: the font size is stored**
 **Given** a font size
@@ -266,6 +270,20 @@ Tag **colors** are stored in the `tag_colors` table of the database.
 **Then** the size is written to the `app_settings` table
 **And** a size below 6 px is stored as 14 px
 **And** the stored value is returned
+
+**Scenario: the update interval is stored**
+**Given an update interval in minutes**
+**When** `Feeds::set_update_interval` is called
+**Then** the interval is written to the `app_settings` table
+**And** an interval below 1 minute is stored as 60 minutes
+**And** the stored value is returned
+**And** existing feeds' `update_after` values are shifted by the difference
+between the old and new interval
+
+**Scenario: scheduled updates use the configured interval**
+**Given** a stored update interval of `N` minutes
+**When** `apply_update` or `apply_not_modified` sets `update_after`
+**Then** `update_after` is now + `N` minutes
 
 **Scenario: a tag color is stored**
 **Given** a tag and a color

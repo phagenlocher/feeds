@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use chrono::{Duration as ChronoDuration, Utc};
+use chrono::Utc;
 use futures::stream::{self, StreamExt};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::http::{self, ConditionalHeaders};
 use crate::parse;
-use crate::store::{DEFAULT_UPDATE_INTERVAL_MINUTES, Store, UpdateOutcome};
+use crate::settings;
+use crate::store::{Store, UpdateOutcome};
 
 /// Caching info persisted for conditional GETs.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -261,7 +262,7 @@ fn default_workers(feed_count: usize) -> usize {
     feed_count.min(cpus * 2).max(1)
 }
 
-/// Next scheduled update time given an interval.
+/// Next scheduled update time given the default interval.
 pub fn next_update_after(now: chrono::DateTime<Utc>) -> chrono::DateTime<Utc> {
-    now + ChronoDuration::minutes(DEFAULT_UPDATE_INTERVAL_MINUTES)
+    settings::next_update_time(now, settings::DEFAULT_UPDATE_INTERVAL_MINUTES)
 }

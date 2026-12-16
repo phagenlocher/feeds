@@ -11,8 +11,8 @@ use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::*;
 
 use super::actions::{
-    About, AddFeed, ExportOpml, ImportOpml, ManageTags, ReportIssue, ToggleSearch, ToggleTagFilter,
-    UpdateFeeds, ZoomIn, ZoomOut, ZoomReset,
+    About, AddFeed, ExportOpml, ImportOpml, ManageTags, OpenSettings, ReportIssue, ToggleSearch,
+    ToggleTagFilter, UpdateFeeds, ZoomIn, ZoomOut, ZoomReset,
 };
 
 /// Install the menus and create the in-window menu bar.
@@ -31,6 +31,8 @@ fn build() -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("Export Feeds…", ExportOpml),
             MenuItem::action("Import Feeds…", ImportOpml),
+            MenuItem::separator(),
+            MenuItem::action("Settings", OpenSettings),
         ]),
         Menu::new("Display").items([
             MenuItem::action("Show Searchbar", ToggleSearch),

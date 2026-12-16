@@ -17,6 +17,7 @@ gpui_kit::actions!(
         ToggleSearch,
         ToggleTagFilter,
         ManageTags,
+        OpenSettings,
         ZoomIn,
         ZoomOut,
         ZoomReset,

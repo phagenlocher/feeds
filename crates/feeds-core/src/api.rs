@@ -223,7 +223,16 @@ impl Feeds {
             Some(raw) => raw.parse::<i32>().unwrap_or(settings::DEFAULT_FONT_SIZE),
             None => settings::DEFAULT_FONT_SIZE,
         };
-        let settings = Settings::new(font_size, self.store.all_tag_colors()?);
+        let update_interval_minutes = settings::parse_update_interval(
+            self.store
+                .get_setting(settings::SETTING_UPDATE_INTERVAL)?
+                .as_deref(),
+        );
+        let settings = Settings::new(
+            font_size,
+            update_interval_minutes,
+            self.store.all_tag_colors()?,
+        );
         Ok(settings.normalized())
     }
 
@@ -241,6 +250,14 @@ impl Feeds {
         Ok(size)
     }
 
+    /// Persist the automatic update interval, in minutes.
+    ///
+    /// Returns the stored value, which falls back to the default when below
+    /// the minimum. Existing feed schedules are shifted to the new interval.
+    pub fn set_update_interval(&self, minutes: i64) -> Result<i64> {
+        self.store.set_update_interval(minutes)
+    }
+
     /// Persist the color of a single tag.
     pub fn set_tag_color(&self, tag: &str, color: &str) -> Result<()> {
         self.store.set_tag_color(tag, color)
@@ -256,12 +273,12 @@ impl Feeds {
         update::update_feed(&self.store, &self.client, url).await
     }
 
-    /// Update all feeds, optionally honouring the 60-minute schedule.
+    /// Update all feeds, optionally honouring the configured schedule.
     pub async fn update_feeds(&self, scheduled: bool) -> Result<update::UpdateReport> {
         update::update_feeds(&self.store, &self.client, scheduled).await
     }
 
-    /// Update all feeds, optionally honouring the 60-minute schedule, and
+    /// Update all feeds, optionally honouring the configured schedule, and
     /// report `(done, total)` as each feed finishes.
     pub async fn update_feeds_with_progress<F>(
         &self,
@@ -387,7 +404,25 @@ mod tests {
         let (_dir, feeds) = feeds();
         let settings = feeds.get_settings().unwrap();
         assert_eq!(settings.font_size, settings::DEFAULT_FONT_SIZE);
+        assert_eq!(
+            settings.update_interval_minutes,
+            settings::DEFAULT_UPDATE_INTERVAL_MINUTES
+        );
         assert!(settings.tag_colors.is_empty());
+    }
+
+    #[test]
+    fn the_update_interval_is_stored_in_the_database() {
+        let (_dir, feeds) = feeds();
+        assert_eq!(feeds.set_update_interval(30).unwrap(), 30);
+        assert_eq!(feeds.get_settings().unwrap().update_interval_minutes, 30);
+        assert_eq!(
+            feeds
+                .store()
+                .get_setting(settings::SETTING_UPDATE_INTERVAL)
+                .unwrap(),
+            Some("30".to_string())
+        );
     }
 
     #[test]

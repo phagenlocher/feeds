@@ -144,7 +144,7 @@ Copy URL and Update
 **Scenario: a dialog is opened**
 **Given** the main window
 **When** the user triggers Add Feed, Choose feeds, Rename, Prune, Tag feed,
-Manage Tags, Tag color or About
+Manage Tags, Tag color, Settings or About
 **Then** the dialog is shown as a modal overlay above the window
 **And** it appears and disappears without an entrance or exit animation
 **And** Escape closes it and focus returns to the previous control
@@ -176,6 +176,26 @@ without reopening the dialog
 **And** the file is read or written by the application
 **And** the Linux runtime provides `xdg-desktop-portal` and a file-chooser
 backend
+
+**Scenario: the settings dialog is opened from the Feed menu**
+**Given** the main window
+**When** the user selects Feed → Settings
+**Then** a Settings dialog is shown with the current automatic update interval
+in minutes
+**And** OK saves the interval and closes the dialog
+**And** Cancel and Escape close the dialog without saving
+
+**Scenario: a valid update interval is saved**
+**Given** the Settings dialog
+**When** the user enters a whole number of minutes of at least 1 and confirms
+**Then** the interval is persisted through `Feeds::set_update_interval`
+**And** the status bar reads “Settings saved”
+**And** no feed update is triggered immediately
+
+**Scenario: an invalid update interval is rejected**
+**Given** the Settings dialog
+**When** the user enters an empty, non-integer or non-positive value and confirms
+**Then** the dialog stays open and the interval is not changed
 
 **Scenario: several feeds are discovered**
 **Given** discovery returns more than one feed
@@ -352,7 +372,7 @@ macOS menu bar:
 
 | Menu | Items |
 |------|-------|
-| Feed | Add Feed (`Ctrl+N`), Update Feeds (`Ctrl+R`), Export Feeds…, Import Feeds… |
+| Feed | Add Feed (`Ctrl+N`), Update Feeds (`Ctrl+R`), Export Feeds…, Import Feeds…, Settings |
 | Display | Show Searchbar (`Ctrl+F`), Show Tag Filter (`Ctrl+T`), Manage Tags…, Zoom In, Zoom Out, Reset Zoom |
 | Help | Report Issue, About |
 
@@ -373,7 +393,7 @@ UI code never calls `Feeds` directly.
 | Read state | `set_entry_read` / `mark_all_as_read` |
 | Prune | `prune_feed` |
 | Tags | `get_feed_tags` (via the node) / `set_feed_tags` / `rename_tag` / `delete_tag` |
-| Settings | `settings` / `set_font_size` / `set_tag_color` |
+| Settings | `settings` / `set_font_size` / `set_update_interval` / `set_tag_color` |
 | Discovery/update | `discover_feeds` / `update_feed` / `update_feeds` |
 | OPML | `export_opml` / `import_opml` |
 | Fuzzy filter | `feeds_core::fuzzy::find_matches` on the GPUI background executor |
@@ -409,7 +429,7 @@ partial-ratio matching:
 | `add_input` / `dialog_input` | Add Feed and shared text-dialog inputs |
 | `tag_picker` / `manage_tags` | tag and manage-tag dialog content |
 | `color_picker` / `color_tag` | tag colour dialog |
-| `settings` | font size and tag colours |
+| `settings` | font size, update interval and tag colours |
 | `tag_filter` / `show_tag_filter` | active tag filter and its toolbar visibility |
 | `search_state` | query, hidden set, highlight spans and generation |
 | `status` | status text, busy flag, progress and timer generation |

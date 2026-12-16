@@ -529,6 +529,92 @@ fn facade_opml_round_trip() {
 }
 
 #[test]
+fn scheduled_updates_use_the_configured_interval() {
+    let store = store();
+    let url = "https://example.com/feed";
+    let now = |s: &str| {
+        chrono::DateTime::parse_from_rfc3339(s)
+            .unwrap()
+            .with_timezone(&chrono::Utc)
+    };
+    let parsed = feeds_core::ParsedFeed {
+        title: Some("Example".into()),
+        link: None,
+        updated: None,
+        author: None,
+        version: "rss20".into(),
+        entries: Vec::new(),
+    };
+    store.add_feed(url, true).unwrap();
+    assert_eq!(store.set_update_interval(15).unwrap(), 15);
+
+    store
+        .apply_update(url, &parsed, None, now("2026-01-01T10:00:00Z"))
+        .unwrap();
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().update_after,
+        Some(now("2026-01-01T10:15:00Z"))
+    );
+
+    store
+        .apply_not_modified(url, now("2026-01-01T10:20:00Z"))
+        .unwrap();
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().update_after,
+        Some(now("2026-01-01T10:35:00Z"))
+    );
+}
+
+#[test]
+fn changing_the_interval_reschedules_existing_feeds() {
+    let store = store();
+    let fetched = "https://fetched.example/feed";
+    let never_fetched = "https://new.example/feed";
+    let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T10:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let parsed = feeds_core::ParsedFeed {
+        title: Some("Fetched".into()),
+        link: None,
+        updated: None,
+        author: None,
+        version: "rss20".into(),
+        entries: Vec::new(),
+    };
+    store.add_feed(fetched, true).unwrap();
+    store.add_feed(never_fetched, true).unwrap();
+    store.apply_update(fetched, &parsed, None, now).unwrap();
+
+    store.set_update_interval(15).unwrap();
+    assert_eq!(
+        store
+            .feed_update_state(fetched)
+            .unwrap()
+            .unwrap()
+            .update_after,
+        Some(now + chrono::Duration::minutes(15))
+    );
+    assert_eq!(
+        store
+            .feed_update_state(never_fetched)
+            .unwrap()
+            .unwrap()
+            .update_after,
+        None
+    );
+
+    store.set_update_interval(90).unwrap();
+    assert_eq!(
+        store
+            .feed_update_state(fetched)
+            .unwrap()
+            .unwrap()
+            .update_after,
+        Some(now + chrono::Duration::minutes(90))
+    );
+}
+
+#[test]
 fn application_settings_round_trip() {
     let store = store();
     assert_eq!(store.get_setting("font_size").unwrap(), None);

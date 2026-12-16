@@ -4,8 +4,9 @@
 
 When the program starts, subscribed feeds should be refreshed without the user
 having to press "Update Feeds". This first update of a session honours the
-60-minute schedule: feeds whose `update_after` is still in the future are
-skipped, while feeds that have never been fetched (or are due) are updated.
+configured update interval (default 60 minutes): feeds whose `update_after` is
+still in the future are skipped, while feeds that have never been fetched (or
+are due) are updated.
 
 ## Behaviour
 
@@ -32,7 +33,8 @@ greater than zero (this includes feeds that answered `304 Not Modified`)
 
 **Scenario: no feed is due on startup**
 
-**Given** every subscribed feed was updated less than 60 minutes ago
+**Given** every subscribed feed was updated less than the configured interval
+ago
 **When** the main window mounts
 **Then** no feed is fetched
 **And** no progress is reported
@@ -47,7 +49,7 @@ greater than zero (this includes feeds that answered `304 Not Modified`)
 
 **Scenario: a feed within its schedule is not refetched**
 
-**Given** a feed was updated less than 60 minutes ago
+**Given** a feed was updated less than the configured interval ago
 **When** the main window mounts
 **Then** that feed is not fetched again
 
@@ -64,7 +66,8 @@ GPUI root view (`AppRoot::load_tree`), made after the first tree load. The root
 checks `has_feeds` first and skips the update entirely when nothing is
 subscribed. Progress and the final report arrive as `UpdateEvent`s on an
 mpsc channel owned by that invocation; an update with no due feeds simply sends
-nothing. The 60-minute interval and the per-feed `update_after` value are
-written by `feeds_core::store` (`apply_update` and `apply_not_modified`);
-`feeds_core::update` selects the feeds that are due. See
-[`rss-atom.md`](rss-atom.md).
+nothing. The configured update interval (default 60 minutes) and the per-feed
+`update_after` value are written by `feeds_core::store` (`apply_update` and
+`apply_not_modified`); changing the interval shifts existing `update_after`
+values to the new interval. `feeds_core::update` selects the feeds that are
+due. See [`rss-atom.md`](rss-atom.md).

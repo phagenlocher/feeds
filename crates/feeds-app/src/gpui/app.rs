@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use feeds_core::fuzzy::{self, MatchSpan};
+use feeds_core::settings::MIN_UPDATE_INTERVAL_MINUTES;
 use feeds_core::tags::default_color_for_tag;
 use feeds_core::{DiscoveredFeed, FeedNode, Settings, TagColors, TagFilter};
 use futures::StreamExt;
@@ -33,8 +34,9 @@ use gpui_kit::*;
 
 use super::actions::{
     About, ActivateRow, AddFeed, CopyUrl, Dismiss, ExportOpml, ImportOpml, ManageTags, MarkAllRead,
-    MarkEntry, OpenSelected, PruneFeed, RemoveFeed, RenameFeed, ReportIssue, SetTagFilter, TagFeed,
-    ToggleSearch, ToggleTagFilter, UpdateFeed, UpdateFeeds, ZoomIn, ZoomOut, ZoomReset,
+    MarkEntry, OpenSelected, OpenSettings, PruneFeed, RemoveFeed, RenameFeed, ReportIssue,
+    SetTagFilter, TagFeed, ToggleSearch, ToggleTagFilter, UpdateFeed, UpdateFeeds, ZoomIn, ZoomOut,
+    ZoomReset,
 };
 use super::model::dates::format_date;
 use super::model::rows::{Row, Selection, build_rows};
@@ -60,6 +62,7 @@ enum DialogKind {
     RenameFeed { feed: String },
     PruneFeed { feed: String },
     RenameTag { old: String },
+    Settings,
 }
 
 /// The application root view.
@@ -425,8 +428,14 @@ impl AppRoot {
             return;
         };
         let value = self.dialog_input.read(cx).value().to_string();
+        if matches!(kind, DialogKind::Settings) {
+            self.submit_settings_dialog(&value, window, cx);
+            cx.notify();
+            return;
+        }
         window.close_dialog(cx);
         match kind {
+            DialogKind::Settings => {}
             DialogKind::RenameFeed { feed } => {
                 let title = value.trim().to_string();
                 if title.is_empty() {
@@ -927,6 +936,7 @@ impl Render for AppRoot {
             .on_action(cx.listener(Self::on_export_opml))
             .on_action(cx.listener(Self::on_import_opml))
             .on_action(cx.listener(Self::on_manage_tags))
+            .on_action(cx.listener(Self::on_open_settings))
             .on_action(cx.listener(Self::on_toggle_tag_filter))
             .on_action(cx.listener(Self::on_set_tag_filter))
             .on_action(cx.listener(Self::on_remove_feed))
@@ -1369,6 +1379,67 @@ impl AppRoot {
                     ),
                 )
         });
+    }
+
+    fn submit_settings_dialog(
+        &mut self,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Ok(minutes) = value.trim().parse::<i64>() else {
+            self.dialog_kind = Some(DialogKind::Settings);
+            self.set_status("Please enter a whole number of minutes", cx);
+            return;
+        };
+        if minutes < MIN_UPDATE_INTERVAL_MINUTES {
+            self.dialog_kind = Some(DialogKind::Settings);
+            self.set_status("The update interval must be at least 1 minute", cx);
+            return;
+        }
+        window.close_dialog(cx);
+        self.save_update_interval(minutes, cx);
+    }
+
+    fn on_open_settings(
+        &mut self,
+        _: &OpenSettings,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let value = self.settings.update_interval_minutes.to_string();
+        self.open_text_dialog(
+            DialogKind::Settings,
+            "Settings",
+            "Automatic update interval (minutes):",
+            &value,
+            window,
+            cx,
+        );
+    }
+
+    fn save_update_interval(&mut self, minutes: i64, cx: &mut Context<'_, Self>) {
+        let services = self.services.clone();
+        cx.spawn(async move |this, cx| {
+            let result = services.set_update_interval(minutes).await;
+            this.update(cx, |this, cx| {
+                match result {
+                    Ok(Ok(saved)) => {
+                        this.settings.update_interval_minutes = saved;
+                        this.set_status("Settings saved", cx);
+                    }
+                    Ok(Err(error)) => {
+                        this.set_status(format!("Failed to save settings: {error}"), cx);
+                    }
+                    Err(error) => {
+                        this.set_status(format!("Failed to save settings: {error}"), cx);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn open_rename_tag(&mut self, tag: String, window: &mut Window, cx: &mut Context<'_, Self>) {
