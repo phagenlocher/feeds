@@ -76,6 +76,14 @@ Agents may not use any other just commands.
   verify.
 - UI behaviour is **spec-driven** directly from the scenarios in `specs/`.
 
+## Commits
+- Use Conventional Commits: `type(scope): summary`, with an optional scope
+  (`gui`, `core`, `discovery`, `scripts`) and a lowercase summary
+  (`feat(gui): …`, `fix: …`). Common types are `feat`, `fix`, `refactor`,
+  `chore`, `docs`, `ci` and `build`.
+- Keep the subject concise and add a body when the reason or behaviour is not
+  obvious; wrap body text at roughly 72 columns.
+
 ## Releases
 - Releases are cut on GitHub; `.github/workflows/release.yml` builds the Linux
   bundles (deb/rpm/AppImage, amd64 + aarch64) for every published release.
