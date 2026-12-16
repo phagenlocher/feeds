@@ -66,6 +66,5 @@ jobs:
           tag_name: ${{ github.event.release.tag_name }}
           files: |
             dist/packages/*
-            target/generate-rpm/*.rpm
             LICENSE
             THIRD-PARTY-NOTICES

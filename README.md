@@ -74,7 +74,7 @@ just bundle
 ```
 
 This requires `cargo-packager` and `cargo-generate-rpm`; the recipe installs
-them on first use.
+them on first use. Packages are written to `dist/packages/`.
 
 ## Data
 

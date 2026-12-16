@@ -4,7 +4,7 @@
 # Outputs:
 #   dist/packages/*.deb
 #   dist/packages/*.AppImage
-#   target/generate-rpm/*.rpm
+#   dist/packages/*.rpm
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,8 +30,8 @@ if ! cargo packager --release -p feeds-app; then
     cargo packager --release -p feeds-app
 fi
 
-cargo generate-rpm -p crates/feeds-app
+cargo generate-rpm -p crates/feeds-app -o dist/packages
 
 echo
 printf 'Artifacts:\n'
-find dist/packages target/generate-rpm -maxdepth 2 -type f 2>/dev/null | sort
+find dist/packages -maxdepth 2 -type f 2>/dev/null | sort
