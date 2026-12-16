@@ -20,24 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential clang pkg-config libfontconfig-dev \
-            libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev \
-            libx11-xcb-dev libssl-dev libzstd-dev libasound2-dev libvulkan1 \
-            patchelf rpm
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            . -> target
-            crates/feeds-core
-            crates/feeds-app
-
       - name: Verify release tag matches app version
         if: github.event_name == 'release'
         env:
@@ -50,11 +32,6 @@ jobs:
             exit 1
           fi
           echo "Release tag $TAG matches app version $cargo_version"
-
-      - name: Install packaging tools
-        run: |
-          command -v cargo-packager >/dev/null 2>&1 || cargo install cargo-packager --locked
-          command -v cargo-generate-rpm >/dev/null 2>&1 || cargo install cargo-generate-rpm --locked
 
       - name: Build packages
         run: ./scripts/package-linux.sh

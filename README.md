@@ -73,8 +73,10 @@ Build the Linux packages (deb, AppImage, RPM):
 just bundle
 ```
 
-This requires `cargo-packager` and `cargo-generate-rpm`; the recipe installs
-them on first use. Packages are written to `dist/packages/`.
+Packages are built in an Ubuntu 22.04 container (glibc 2.35) so the AppImage
+and binaries stay runnable on older distributions. This requires Docker or
+Podman; the container image installs `cargo-packager` and `cargo-generate-rpm`
+on first build. Packages are written to `dist/packages/`.
 
 ## Data
 

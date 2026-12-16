@@ -108,6 +108,10 @@ Agents may not use any other just commands.
 ## Releases
 - Releases are cut on GitHub; `.github/workflows/release.yml` builds the Linux
   bundles (deb/rpm/AppImage, amd64 + aarch64) for every published release.
+- `scripts/package-linux.sh` always builds packages in a pinned Ubuntu 22.04
+  container (glibc 2.35, via Docker or Podman) and rejects binaries or bundled
+  libraries needing a newer glibc; keep the base image old and the `MAX_GLIBC`
+  guard so AppImages stay portable to older distributions.
 - The release tag must match `Cargo.toml`'s
   `workspace.package.version`. The workflow checks the tag (minus `v`) and
   fails on a mismatch. There is no separate UI version file.
