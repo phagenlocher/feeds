@@ -25,6 +25,17 @@ use app::AppRoot;
 use args::Args;
 use services::FeedService;
 
+/// Read the tag colours before the window opens, falling back to no overrides.
+fn load_tag_colors(services: &FeedService) -> feeds_core::TagColors {
+    match services.tag_colors() {
+        Ok(colors) => colors,
+        Err(error) => {
+            tracing::warn!("could not read the tag colours: {error}");
+            feeds_core::TagColors::new()
+        }
+    }
+}
+
 /// Build and run the GPUI Kit application.
 ///
 /// # Panics
@@ -76,6 +87,7 @@ pub fn run() {
             feeds_core::Settings::default()
         }
     };
+    let tag_colors = load_tag_colors(&services);
     let font_size = settings.font_size;
 
     application().with_assets(assets::Assets).run(move |cx| {
@@ -122,7 +134,15 @@ pub fn run() {
             cx,
             move |window, cx| {
                 window.set_window_title("Feeds");
-                cx.new(|cx| AppRoot::new(window, cx, services.clone(), settings.clone()))
+                cx.new(|cx| {
+                    AppRoot::new(
+                        window,
+                        cx,
+                        services.clone(),
+                        settings.clone(),
+                        tag_colors.clone(),
+                    )
+                })
             },
         )
         .detach_and_log_err(cx);

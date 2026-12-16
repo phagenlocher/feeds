@@ -15,16 +15,58 @@ use crate::settings;
 /// Current on-disk schema version.
 pub const SCHEMA_VERSION: i64 = 1;
 
-/// Read the configured update interval from an open connection.
-fn stored_update_interval(conn: &Connection) -> Result<i64> {
-    let raw = conn
+/// Read a setting from an open connection.
+fn stored_setting(conn: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(conn
         .query_row(
             "SELECT value FROM app_settings WHERE key = ?1",
-            params![settings::SETTING_UPDATE_INTERVAL],
-            |r| r.get::<_, String>(0),
+            params![key],
+            |r| r.get(0),
         )
-        .optional()?;
+        .optional()?)
+}
+
+/// Read the configured update interval from an open connection.
+fn stored_update_interval(conn: &Connection) -> Result<settings::UpdateInterval> {
+    let raw = stored_setting(conn, settings::SETTING_UPDATE_INTERVAL)?;
     Ok(settings::parse_update_interval(raw.as_deref()))
+}
+
+/// Write the update interval and shift existing feed schedules to the new
+/// interval. Runs inside the caller's transaction.
+fn write_update_interval(
+    conn: &Connection,
+    interval: settings::UpdateInterval,
+) -> Result<settings::UpdateInterval> {
+    let old = stored_update_interval(conn)?;
+    conn.execute(
+        "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![
+            settings::SETTING_UPDATE_INTERVAL,
+            interval.as_minutes().to_string()
+        ],
+    )?;
+    if old != interval {
+        let delta = interval.duration_since(old);
+        let scheduled: Vec<(String, String)> = {
+            let mut stmt =
+                conn.prepare("SELECT url, update_after FROM feeds WHERE update_after IS NOT NULL")?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for (url, after) in scheduled {
+            if let Ok(after) = datetime::parse(&after)
+                && let Some(shifted) = after.checked_add_signed(delta)
+            {
+                conn.execute(
+                    "UPDATE feeds SET update_after = ?2 WHERE url = ?1",
+                    params![url, datetime::format(&shifted)],
+                )?;
+            }
+        }
+    }
+    Ok(interval)
 }
 
 const DDL: &str = r"
@@ -646,43 +688,48 @@ impl Store {
 
     /// Persist the automatic update interval and shift existing feed
     /// schedules to the new interval.
-    pub fn set_update_interval(&self, minutes: i64) -> Result<i64> {
-        let minutes = settings::normalize_update_interval(minutes);
+    pub fn set_update_interval(&self, minutes: i64) -> Result<settings::UpdateInterval> {
+        let interval = settings::normalize_update_interval(minutes);
         let mut conn = self.lock();
         let tx = conn.transaction()?;
-        let old = stored_update_interval(&tx)?;
-        tx.execute(
-            "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![settings::SETTING_UPDATE_INTERVAL, minutes.to_string()],
-        )?;
-        if old != minutes {
-            let delta = settings::update_interval_duration(minutes - old);
-            let scheduled: Vec<(String, String)> = {
-                let mut stmt = tx.prepare(
-                    "SELECT url, update_after FROM feeds WHERE update_after IS NOT NULL",
-                )?;
-                let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-                rows.collect::<rusqlite::Result<Vec<_>>>()?
-            };
-            for (url, after) in scheduled {
-                if let Ok(after) = datetime::parse(&after)
-                    && let Some(shifted) = after.checked_add_signed(delta)
-                {
-                    tx.execute(
-                        "UPDATE feeds SET update_after = ?2 WHERE url = ?1",
-                        params![url, datetime::format(&shifted)],
-                    )?;
-                }
-            }
-        }
+        let interval = write_update_interval(&tx, interval)?;
         tx.commit()?;
         tracing::info!(
             "setting '{key}' to '{value}'",
             key = settings::SETTING_UPDATE_INTERVAL,
-            value = minutes
+            value = interval.as_minutes()
         );
-        Ok(minutes)
+        Ok(interval)
+    }
+
+    /// Persist the settings stored in `app_settings` and shift existing feed
+    /// schedules when the update interval changes.
+    ///
+    /// Tag colours live in their own table and are not written here.
+    pub fn save_settings(&self, settings: &settings::Settings) -> Result<settings::Settings> {
+        let mut settings = settings.normalized();
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        settings.update_interval_minutes =
+            write_update_interval(&tx, settings.update_interval_minutes)?;
+        tx.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![settings::SETTING_APPEARANCE, settings.appearance.as_str()],
+        )?;
+        tx.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![settings::SETTING_FONT_SIZE, settings.font_size.to_string()],
+        )?;
+        tx.commit()?;
+        tracing::info!(
+            "saved settings: font size {}, interval {} minute(s), appearance {}",
+            settings.font_size,
+            settings.update_interval_minutes.as_minutes(),
+            settings.appearance.as_str()
+        );
+        Ok(settings)
     }
 
     /// Remove a persisted application setting.

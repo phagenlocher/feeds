@@ -5,15 +5,17 @@
     reason = "GPUI Kit exposes its API through a prelude-style glob"
 )]
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use feeds_core::fuzzy::{self, MatchSpan};
-use feeds_core::settings::MIN_UPDATE_INTERVAL_MINUTES;
+use feeds_core::settings::UpdateInterval;
 use feeds_core::tags::default_color_for_tag;
-use feeds_core::{DiscoveredFeed, FeedNode, Settings, TagColors, TagFilter};
+use feeds_core::{Appearance, DiscoveredFeed, FeedNode, Settings, TagColors, TagFilter};
 use futures::StreamExt;
 use gpui_kit::component::{
     ActiveTheme as _, Colorize as _, IndexPath, Sizable as _, WindowExt as _,
@@ -25,8 +27,9 @@ use gpui_kit::component::{
     input::{Input, InputEvent, InputState},
     list::{List, ListDelegate, ListEvent, ListItem, ListState},
     menu::{AppMenuBar, ContextMenuExt, DropdownMenu},
+    radio::{Radio, RadioGroup},
     status_bar::StatusBar,
-    theme::Theme,
+    theme::{Theme, ThemeMode},
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -84,7 +87,10 @@ pub struct AppRoot {
     manage_tags: Option<Entity<ManageTagsView>>,
     color_picker: Option<Entity<ColorPickerState>>,
     color_tag: Option<String>,
+    appearance_picker: Option<Entity<AppearancePicker>>,
+    appearance_pref: Rc<Cell<Appearance>>,
     settings: Settings,
+    tag_colors: TagColors,
     tags: Vec<String>,
     tag_filter: TagFilter,
     search_state: SearchState,
@@ -108,26 +114,27 @@ impl AppRoot {
         cx: &mut Context<'_, Self>,
         services: Arc<FeedService>,
         settings: Settings,
+        tag_colors: TagColors,
     ) -> Self {
         let base_font_size = f32::from(i16::try_from(settings.font_size).unwrap_or(14));
+        let appearance = settings.appearance;
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Filter entries…"));
         let add_input = cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com"));
         let dialog_input = cx.new(|cx| InputState::new(window, cx));
-        let tag_colors = settings.tag_colors.clone();
         let menu_bar = super::menus::install(cx);
-        let tree = cx.new(|cx| ListState::new(TreeDelegate::new(tag_colors), window, cx));
+        let tree = cx.new(|cx| ListState::new(TreeDelegate::new(tag_colors.clone()), window, cx));
 
         let search_sub = cx.subscribe_in(&search, window, Self::on_search_event);
         let add_sub = cx.subscribe_in(&add_input, window, Self::on_add_input_event);
         let dialog_sub = cx.subscribe_in(&dialog_input, window, Self::on_dialog_input_event);
         let tree_sub = cx.subscribe(&tree, |this, _, event, cx| this.on_list_event(event, cx));
-        let theme_sub = window.observe_window_appearance(|window, cx| {
-            let font_size = Theme::global(cx).font_size;
-            Theme::sync_system_appearance(Some(window), cx);
-            Theme::update(cx, |theme| {
-                theme.font_family = "Noto Sans".into();
-                theme.font_size = font_size;
-            });
+        let appearance_pref = Rc::new(Cell::new(settings.appearance));
+        let observer_pref = appearance_pref.clone();
+        let theme_sub = window.observe_window_appearance(move |window, cx| {
+            if observer_pref.get() == Appearance::System {
+                let font_size = Theme::global(cx).font_size;
+                set_theme_appearance(Appearance::System, font_size, Some(window), cx);
+            }
         });
 
         let mut this = Self {
@@ -144,7 +151,10 @@ impl AppRoot {
             manage_tags: None,
             color_picker: None,
             color_tag: None,
+            appearance_picker: None,
+            appearance_pref,
             settings,
+            tag_colors,
             tags: Vec::new(),
             tag_filter: TagFilter::All,
             search_state: SearchState::default(),
@@ -165,11 +175,7 @@ impl AppRoot {
             _tree_sub: tree_sub,
             _theme_sub: theme_sub,
         };
-        Theme::sync_system_appearance(Some(window), cx);
-        Theme::update(cx, |theme| {
-            theme.font_family = "Noto Sans".into();
-            theme.font_size = px(base_font_size);
-        });
+        set_theme_appearance(appearance, px(base_font_size), Some(window), cx);
         this.load_tree(cx);
         this.load_tags(cx);
         this.schedule_next_periodic_check(cx);
@@ -224,15 +230,14 @@ impl AppRoot {
         .detach();
     }
 
-    fn load_settings(&mut self, cx: &mut Context<'_, Self>) {
-        let handle = self.services.reload_settings();
+    fn load_tag_colors(&mut self, cx: &mut Context<'_, Self>) {
+        let handle = self.services.reload_tag_colors();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(settings)) = handle.await else {
+            let Ok(Ok(colors)) = handle.await else {
                 return;
             };
             this.update(cx, |this, cx| {
-                let colors = settings.tag_colors;
-                this.settings.tag_colors = colors.clone();
+                this.tag_colors = colors.clone();
                 this.tree.update(cx, |tree, cx| {
                     tree.delegate_mut().set_tag_colors(colors);
                     cx.notify();
@@ -498,7 +503,7 @@ impl AppRoot {
                                 this.set_status("Tag renamed", cx);
                                 this.load_tags(cx);
                                 this.load_tree(cx);
-                                this.load_settings(cx);
+                                this.load_tag_colors(cx);
                             }
                             Ok(Err(error)) => this.set_status(format!("Failed: {error}"), cx),
                             Err(error) => this.set_status(format!("Failed: {error}"), cx),
@@ -775,7 +780,8 @@ impl AppRoot {
     fn schedule_next_periodic_check(&mut self, cx: &mut Context<'_, Self>) {
         self.periodic_generation = self.periodic_generation.wrapping_add(1);
         let generation = self.periodic_generation;
-        let minutes = u64::try_from(self.settings.update_interval_minutes).unwrap_or_default();
+        let minutes =
+            u64::try_from(self.settings.update_interval_minutes.as_minutes()).unwrap_or_default();
         let interval = Duration::from_secs(minutes.saturating_mul(60));
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(interval).await;
@@ -939,9 +945,10 @@ impl AppRoot {
         self.settings.font_size = next;
         let size = next as f32;
         Theme::update(cx, |theme| theme.font_size = px(size));
+        let settings = self.settings.clone();
         let services = self.services.clone();
         cx.spawn(async move |this, cx| {
-            if let Ok(Err(error)) = services.set_font_size(next).await {
+            if let Ok(Err(error)) = services.save_settings(settings).await {
                 this.update(cx, |this, cx| {
                     this.set_status(format!("Failed to save zoom: {error}"), cx);
                     cx.notify();
@@ -1442,13 +1449,20 @@ impl AppRoot {
             self.set_status("Please enter a whole number of minutes", cx);
             return;
         };
-        if minutes < MIN_UPDATE_INTERVAL_MINUTES {
+        let Some(interval) = UpdateInterval::from_minutes(minutes) else {
             self.dialog_kind = Some(DialogKind::Settings);
             self.set_status("The update interval must be at least 1 minute", cx);
             return;
-        }
+        };
+        let appearance = self
+            .appearance_picker
+            .as_ref()
+            .map_or(self.settings.appearance, |picker| picker.read(cx).selected);
+        let mut settings = self.settings.clone();
+        settings.update_interval_minutes = interval;
+        settings.appearance = appearance;
         window.close_dialog(cx);
-        self.save_update_interval(minutes, cx);
+        self.save_settings(settings, cx);
     }
 
     fn on_open_settings(
@@ -1457,26 +1471,76 @@ impl AppRoot {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let value = self.settings.update_interval_minutes.to_string();
-        self.open_text_dialog(
-            DialogKind::Settings,
-            "Settings",
-            "Automatic update interval (minutes):",
-            &value,
-            window,
-            cx,
-        );
+        self.dialog_kind = Some(DialogKind::Settings);
+        let value = self
+            .settings
+            .update_interval_minutes
+            .as_minutes()
+            .to_string();
+        self.dialog_input.update(cx, |state, cx| {
+            state.set_value(value, window, cx);
+        });
+        let picker = cx.new(|_| AppearancePicker::new(self.settings.appearance));
+        self.appearance_picker = Some(picker.clone());
+        let input = self.dialog_input.clone();
+        let this = cx.entity();
+        let muted = cx.theme().muted_foreground;
+        window.open_dialog(cx, move |dialog, _, _| {
+            let view = this.clone();
+            dialog
+                .entrance(DialogEntrance::None)
+                .line_height(relative(UI_LINE_HEIGHT))
+                .title("Settings")
+                .w(px(420.))
+                .child(div().text_sm().text_color(muted).child("Appearance:"))
+                .child(picker.clone())
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child("Automatic update interval (minutes):"),
+                )
+                .child(Input::new(&input).w_full())
+                .footer(
+                    h_flex()
+                        .justify_end()
+                        .gap_1p5()
+                        .child(
+                            Button::new("settings-cancel")
+                                .label("Cancel")
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        )
+                        .child(Button::new("settings-save").primary().label("OK").on_click(
+                            move |_, window, cx| {
+                                let view = view.clone();
+                                view.update(cx, |this, cx| this.submit_dialog(window, cx));
+                            },
+                        )),
+                )
+        });
+        cx.notify();
     }
 
-    fn save_update_interval(&mut self, minutes: i64, cx: &mut Context<'_, Self>) {
+    fn save_settings(&mut self, settings: Settings, cx: &mut Context<'_, Self>) {
         let services = self.services.clone();
         cx.spawn(async move |this, cx| {
-            let result = services.set_update_interval(minutes).await;
+            let result = services.save_settings(settings).await;
             this.update(cx, |this, cx| {
                 match result {
                     Ok(Ok(saved)) => {
-                        this.settings.update_interval_minutes = saved;
-                        this.schedule_next_periodic_check(cx);
+                        let interval_changed =
+                            this.settings.update_interval_minutes != saved.update_interval_minutes;
+                        let appearance_changed = this.settings.appearance != saved.appearance;
+                        this.settings.update_interval_minutes = saved.update_interval_minutes;
+                        this.settings.appearance = saved.appearance;
+                        this.appearance_pref.set(saved.appearance);
+                        if interval_changed {
+                            this.schedule_next_periodic_check(cx);
+                        }
+                        if appearance_changed {
+                            let font_size = Theme::global(cx).font_size;
+                            set_theme_appearance(saved.appearance, font_size, None, cx);
+                        }
                         this.set_status("Settings saved", cx);
                     }
                     Ok(Err(error)) => {
@@ -1506,7 +1570,6 @@ impl AppRoot {
 
     fn open_color_tag(&mut self, tag: String, window: &mut Window, cx: &mut Context<'_, Self>) {
         let color = self
-            .settings
             .tag_colors
             .get(&tag)
             .and_then(|color| Hsla::parse_hex(color).ok())
@@ -1562,7 +1625,7 @@ impl AppRoot {
             .value()
             .map_or_else(|| "#888888".to_string(), |color| color.to_hex());
         window.close_dialog(cx);
-        self.settings.tag_colors.insert(tag.clone(), color.clone());
+        self.tag_colors.insert(tag.clone(), color.clone());
         self.tree.update(cx, |tree, cx| {
             tree.delegate_mut().set_tag_color(&tag, &color);
             cx.notify();
@@ -2194,6 +2257,64 @@ impl ListDelegate for TreeDelegate {
     }
 }
 
+/// The appearance selector shown in the Settings dialog.
+struct AppearancePicker {
+    selected: Appearance,
+}
+
+impl AppearancePicker {
+    fn new(selected: Appearance) -> Self {
+        Self { selected }
+    }
+}
+
+impl Render for AppearancePicker {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let selected = match self.selected {
+            Appearance::Light => 0,
+            Appearance::Dark => 1,
+            Appearance::System => 2,
+        };
+        RadioGroup::horizontal("appearance")
+            .selected_index(Some(selected))
+            .on_click(cx.listener(|this, index, _, cx| {
+                this.selected = match index {
+                    0 => Appearance::Light,
+                    1 => Appearance::Dark,
+                    _ => Appearance::System,
+                };
+                cx.notify();
+            }))
+            .child(Radio::new("appearance-light").label("Light"))
+            .child(Radio::new("appearance-dark").label("Dark"))
+            .child(Radio::new("appearance-system").label("System"))
+    }
+}
+
+/// Apply an appearance preference and keep the app's font settings.
+fn set_theme_appearance(
+    appearance: Appearance,
+    font_size: Pixels,
+    window: Option<&mut Window>,
+    cx: &mut App,
+) {
+    let mode = match appearance {
+        Appearance::Light => ThemeMode::Light,
+        Appearance::Dark => ThemeMode::Dark,
+        Appearance::System => {
+            let window_appearance = window
+                .as_ref()
+                .map_or_else(|| cx.window_appearance(), |window| window.appearance());
+            ThemeMode::from(window_appearance)
+        }
+    };
+    Theme::change(mode, window, cx);
+    Theme::update(cx, |theme| {
+        theme.font_family = "Noto Sans".into();
+        theme.font_size = font_size;
+    });
+}
+
 /// Selection view for multiple discovered feeds.
 pub struct ChoicesView {
     feeds: Vec<DiscoveredFeed>,
@@ -2255,7 +2376,7 @@ impl Render for ManageTagsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let (tags, colors) = self.app.upgrade().map_or_default(|app| {
             let app = app.read(cx);
-            (app.tags.clone(), app.settings.tag_colors.clone())
+            (app.tags.clone(), app.tag_colors.clone())
         });
         v_flex().gap_1().children(tags.into_iter().map(|tag| {
             let color = colors

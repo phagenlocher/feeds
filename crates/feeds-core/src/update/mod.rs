@@ -264,5 +264,5 @@ fn default_workers(feed_count: usize) -> usize {
 
 /// Next scheduled update time given the default interval.
 pub fn next_update_after(now: chrono::DateTime<Utc>) -> chrono::DateTime<Utc> {
-    settings::next_update_time(now, settings::DEFAULT_UPDATE_INTERVAL_MINUTES)
+    settings::next_update_time(now, settings::UpdateInterval::DEFAULT)
 }

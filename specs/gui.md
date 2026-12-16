@@ -181,18 +181,39 @@ backend
 **Scenario: the settings dialog is opened from the Feed menu**
 **Given** the main window
 **When** the user selects Feed → Settings
-**Then** a Settings dialog is shown with the current automatic update interval
-in minutes
-**And** OK saves the interval and closes the dialog
+**Then** a Settings dialog is shown with the current appearance (Light, Dark
+or System) and automatic update interval in minutes
+**And** OK saves both settings and closes the dialog
 **And** Cancel and Escape close the dialog without saving
 
 **Scenario: a valid update interval is saved**
 **Given** the Settings dialog
 **When** the user enters a whole number of minutes of at least 1 and confirms
-**Then** the interval is persisted through `Feeds::set_update_interval`
+**Then** the interval and appearance are persisted together through
+`Feeds::save_settings`
 **And** the status bar reads “Settings saved”
-**And** the periodic update timer restarts with the new interval
+**And** the periodic update timer restarts with the new interval when it
+changed
 **And** no feed update is triggered immediately
+
+**Scenario: changing only the appearance does not touch the timer**
+**Given** the Settings dialog
+**When** the user changes only the appearance and confirms
+**Then** the appearance is saved and applied
+**And** the periodic update timer is not restarted
+
+**Scenario: the appearance changes**
+**Given** the Settings dialog
+**When** the user chooses Light or Dark and confirms
+**Then** the UI uses that theme regardless of the operating system appearance
+**And** the font size and font family stay unchanged
+**And** tag colours remain the stored data colours
+
+**Scenario: the appearance follows the system**
+**Given** the appearance setting is System
+**When** the operating system appearance changes
+**Then** the UI follows the new system appearance
+**And** the font size and font family stay unchanged
 
 **Scenario: an invalid update interval is rejected**
 **Given** the Settings dialog
@@ -307,13 +328,18 @@ shown
 
 ### Theme
 
-**Scenario: the system theme is used**
-**Given** the app is running
-**When** the system light/dark appearance changes
-**Then** GPUI Kit's active theme follows the window appearance
+**Scenario: the stored appearance is applied on startup**
+**Given** a stored appearance setting
+**When** the app starts
+**Then** GPUI Kit's active theme uses the corresponding mode
+**And** System resolves to the current window appearance
 **And** the app uses the bundled Noto Sans family so regular and bold weights
 resolve consistently
-**And** tag colours remain the stored data colours
+
+**Scenario: the system appearance changes in a fixed mode**
+**Given** the appearance setting is Light or Dark
+**When** the operating system light/dark appearance changes
+**Then** the active theme does not change
 
 **Scenario: the UI uses compact spacing**
 **Given** the main window at any theme font size
@@ -395,8 +421,8 @@ UI code never calls `Feeds` directly.
 | Add/delete/rename feed | `FeedService::add_feed` / `delete_feed` / `rename_feed` |
 | Read state | `set_entry_read` / `mark_all_as_read` |
 | Prune | `prune_feed` |
-| Tags | `get_feed_tags` (via the node) / `set_feed_tags` / `rename_tag` / `delete_tag` |
-| Settings | `settings` / `set_font_size` / `set_update_interval` / `set_tag_color` |
+| Tags | `get_feed_tags` (via the node) / `set_feed_tags` / `rename_tag` / `delete_tag` / `get_tag_colors` / `set_tag_color` |
+| Settings | `settings` / `save_settings` |
 | Discovery/update | `discover_feeds` / `update_feed` / `update_feeds` / `has_due_feeds` |
 | OPML | `export_opml` / `import_opml` |
 | Fuzzy filter | `feeds_core::fuzzy::find_matches` on the GPUI background executor |
@@ -432,7 +458,9 @@ partial-ratio matching:
 | `add_input` / `dialog_input` | Add Feed and shared text-dialog inputs |
 | `tag_picker` / `manage_tags` | tag and manage-tag dialog content |
 | `color_picker` / `color_tag` | tag colour dialog |
-| `settings` | font size, update interval and tag colours |
+| `appearance_picker` | appearance selector in the Settings dialog |
+| `settings` | font size, update interval and appearance |
+| `tag_colors` | tag name to colour mapping, loaded separately from settings |
 | `tag_filter` / `show_tag_filter` | active tag filter and its toolbar visibility |
 | `search_state` | query, hidden set, highlight spans and generation |
 | `status` | status text, busy flag, progress and timer generation |

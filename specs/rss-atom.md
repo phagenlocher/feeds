@@ -258,11 +258,20 @@ Tag **colors** are stored in the `tag_colors` table of the database.
 **Scenario: the settings are read**
 **Given** a database
 **When** `Feeds::get_settings` is called
-**Then** the font size, update interval and tag colors are read from the database
+**Then** the font size, update interval and appearance are read from the
+`app_settings` table
 **And** a font size that was never stored falls back to 14 px
 **And** a stored font size below 6 px falls back to 14 px
 **And** an update interval that was never stored falls back to 60 minutes
 **And** a stored update interval below 1 minute falls back to 60 minutes
+**And** a missing or invalid appearance falls back to System
+
+**Scenario: an update interval is a validated newtype**
+**Given** a string or minute count from storage or user input
+**When** an `UpdateInterval` is parsed or normalized
+**Then** values below the minimum fall back to the default interval
+**And** the stored setting and `Settings::update_interval_minutes` use the
+newtype rather than a raw minute count
 
 **Scenario: the font size is stored**
 **Given** a font size
@@ -280,10 +289,27 @@ Tag **colors** are stored in the `tag_colors` table of the database.
 **And** existing feeds' `update_after` values are shifted by the difference
 between the old and new interval
 
+**Scenario: settings are saved together**
+**Given** a `Settings` value with an update interval and appearance
+**When** `Feeds::save_settings` is called with it
+**Then** the interval is written under `update_interval_minutes` and the
+appearance under `appearance` in the `app_settings` table
+**And** an interval below 1 minute is stored as 60 minutes
+**And** existing feeds' `update_after` values are shifted when the interval
+changed
+**And** the stored values are returned
+
 **Scenario: scheduled updates use the configured interval**
 **Given** a stored update interval of `N` minutes
 **When** `apply_update` or `apply_not_modified` sets `update_after`
 **Then** `update_after` is now + `N` minutes
+
+**Scenario: tag colors are read separately from settings**
+**Given** a database with tagged feeds
+**When** `Feeds::get_tag_colors` is called
+**Then** missing tag colors are assigned deterministic defaults
+**And** the colors are returned from the `tag_colors` table
+**And** they are not part of `Settings`
 
 **Scenario: a tag color is stored**
 **Given** a tag and a color
@@ -430,5 +456,6 @@ color derived from an MD5 hash of the name mapped onto HLS
 writes the table when something changed; `Feeds::rename_tag` carries the old
 name's color over to the new one, keeping the new name's existing color if the
 old tag had none, and `Feeds::delete_tag` drops the color with the tag. The
-GPUI service calls `ensure_tag_colors` when settings are read and after a feed's
-tags are updated.
+GPUI service calls `get_tag_colors` (which runs `ensure_tag_colors`) when the
+window opens and after a tag is renamed, and calls `ensure_tag_colors` after a
+feed's tags are updated.

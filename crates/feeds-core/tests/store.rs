@@ -546,7 +546,10 @@ fn scheduled_updates_use_the_configured_interval() {
         entries: Vec::new(),
     };
     store.add_feed(url, true).unwrap();
-    assert_eq!(store.set_update_interval(15).unwrap(), 15);
+    assert_eq!(
+        store.set_update_interval(15).unwrap(),
+        feeds_core::settings::UpdateInterval::from_minutes(15).unwrap()
+    );
 
     store
         .apply_update(url, &parsed, None, now("2026-01-01T10:00:00Z"))

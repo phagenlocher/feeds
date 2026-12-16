@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use feeds_core::update::UpdateReport;
-use feeds_core::{DiscoveredFeed, FeedNode, Feeds, Settings, TagFilter, UpdateOutcome};
+use feeds_core::{DiscoveredFeed, FeedNode, Feeds, Settings, TagColors, TagFilter, UpdateOutcome};
 use futures::channel::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
 
@@ -56,10 +56,15 @@ impl FeedService {
             .spawn_blocking(move || feeds.get_feed_nodes(filter))
     }
 
-    /// Reload the settings on the blocking pool.
-    pub fn reload_settings(&self) -> JoinHandle<feeds_core::Result<Settings>> {
+    /// The tag colours, read synchronously before the window opens.
+    pub fn tag_colors(&self) -> feeds_core::Result<TagColors> {
+        self.feeds.get_tag_colors()
+    }
+
+    /// Reload the tag colours on the blocking pool.
+    pub fn reload_tag_colors(&self) -> JoinHandle<feeds_core::Result<TagColors>> {
         let feeds = self.feeds.clone();
-        self.runtime.spawn_blocking(move || feeds.get_settings())
+        self.runtime.spawn_blocking(move || feeds.get_tag_colors())
     }
 
     /// Load all tag keys on the blocking pool.
@@ -152,18 +157,11 @@ impl FeedService {
         self.runtime.spawn_blocking(move || feeds.delete_tag(&tag))
     }
 
-    /// Persist the font size.
-    pub fn set_font_size(&self, size: i32) -> JoinHandle<feeds_core::Result<i32>> {
+    /// Persist the application settings.
+    pub fn save_settings(&self, settings: Settings) -> JoinHandle<feeds_core::Result<Settings>> {
         let feeds = self.feeds.clone();
         self.runtime
-            .spawn_blocking(move || feeds.set_font_size(size))
-    }
-
-    /// Persist the automatic update interval.
-    pub fn set_update_interval(&self, minutes: i64) -> JoinHandle<feeds_core::Result<i64>> {
-        let feeds = self.feeds.clone();
-        self.runtime
-            .spawn_blocking(move || feeds.set_update_interval(minutes))
+            .spawn_blocking(move || feeds.save_settings(&settings))
     }
 
     /// Persist a tag color.

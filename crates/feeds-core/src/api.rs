@@ -13,6 +13,7 @@ use crate::http;
 use crate::models::{DiscoveredFeed, Entry, Feed, FeedNode};
 use crate::settings::{self, Settings};
 use crate::store::{Store, TagFilter, UpdateOutcome};
+use crate::tags::TagColors;
 use crate::{USER_AGENT, opml, tags, update};
 
 /// The default data directory (`~/.feeds`).
@@ -220,12 +221,16 @@ impl Feeds {
         Ok(changed)
     }
 
-    /// The application settings, read from the database.
+    /// The tag colours, read from the database.
     ///
-    /// Any known tag without a color is assigned a deterministic one first,
-    /// so the result always carries a color for every tag in use.
-    pub fn get_settings(&self) -> Result<Settings> {
+    /// Any known tag without a colour is assigned a deterministic one first.
+    pub fn get_tag_colors(&self) -> Result<TagColors> {
         self.ensure_tag_colors()?;
+        self.store.all_tag_colors()
+    }
+
+    /// The application settings, read from the database.
+    pub fn get_settings(&self) -> Result<Settings> {
         let font_size = match self.store.get_setting(settings::SETTING_FONT_SIZE)? {
             Some(raw) => raw.parse::<i32>().unwrap_or(settings::DEFAULT_FONT_SIZE),
             None => settings::DEFAULT_FONT_SIZE,
@@ -235,11 +240,12 @@ impl Feeds {
                 .get_setting(settings::SETTING_UPDATE_INTERVAL)?
                 .as_deref(),
         );
-        let settings = Settings::new(
-            font_size,
-            update_interval_minutes,
-            self.store.all_tag_colors()?,
+        let appearance = settings::parse_appearance(
+            self.store
+                .get_setting(settings::SETTING_APPEARANCE)?
+                .as_deref(),
         );
+        let settings = Settings::new(font_size, update_interval_minutes, appearance);
         Ok(settings.normalized())
     }
 
@@ -261,8 +267,16 @@ impl Feeds {
     ///
     /// Returns the stored value, which falls back to the default when below
     /// the minimum. Existing feed schedules are shifted to the new interval.
-    pub fn set_update_interval(&self, minutes: i64) -> Result<i64> {
+    pub fn set_update_interval(&self, minutes: i64) -> Result<settings::UpdateInterval> {
         self.store.set_update_interval(minutes)
+    }
+
+    /// Persist the application settings stored in `app_settings`.
+    ///
+    /// Returns the normalized settings. Existing feed schedules are shifted
+    /// when the update interval changes.
+    pub fn save_settings(&self, settings: &Settings) -> Result<Settings> {
+        self.store.save_settings(settings)
     }
 
     /// Persist the color of a single tag.
@@ -364,9 +378,9 @@ mod tests {
         feeds.set_feed_tag(FEED, "news").unwrap();
 
         assert!(feeds.ensure_tag_colors().unwrap());
-        let settings = feeds.get_settings().unwrap();
-        let rust = settings.tag_colors.get("rust").cloned().unwrap();
-        let news = settings.tag_colors.get("news").cloned().unwrap();
+        let colors = feeds.get_tag_colors().unwrap();
+        let rust = colors.get("rust").cloned().unwrap();
+        let news = colors.get("news").cloned().unwrap();
         assert_ne!(rust, news);
 
         // Persisted in the database.
@@ -441,16 +455,22 @@ mod tests {
         assert_eq!(settings.font_size, settings::DEFAULT_FONT_SIZE);
         assert_eq!(
             settings.update_interval_minutes,
-            settings::DEFAULT_UPDATE_INTERVAL_MINUTES
+            settings::UpdateInterval::DEFAULT
         );
-        assert!(settings.tag_colors.is_empty());
+        assert_eq!(settings.appearance, settings::Appearance::System);
     }
 
     #[test]
     fn the_update_interval_is_stored_in_the_database() {
         let (_dir, feeds) = feeds();
-        assert_eq!(feeds.set_update_interval(30).unwrap(), 30);
-        assert_eq!(feeds.get_settings().unwrap().update_interval_minutes, 30);
+        assert_eq!(
+            feeds.set_update_interval(30).unwrap(),
+            settings::UpdateInterval::from_minutes(30).unwrap()
+        );
+        assert_eq!(
+            feeds.get_settings().unwrap().update_interval_minutes,
+            settings::UpdateInterval::from_minutes(30).unwrap()
+        );
         assert_eq!(
             feeds
                 .store()
@@ -491,10 +511,7 @@ mod tests {
     fn a_tag_color_is_stored_in_the_database() {
         let (_dir, feeds) = feeds();
         feeds.set_tag_color("rust", "#ff0000").unwrap();
-        let settings = feeds.get_settings().unwrap();
-        assert_eq!(
-            settings.tag_colors.get("rust").map(String::as_str),
-            Some("#ff0000")
-        );
+        let colors = feeds.get_tag_colors().unwrap();
+        assert_eq!(colors.get("rust").map(String::as_str), Some("#ff0000"));
     }
 }

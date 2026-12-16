@@ -3,16 +3,20 @@
 // Setup helpers panic on failure; the tests themselves rely on that.
 #![allow(clippy::unwrap_used)]
 
-use feeds_core::Feeds;
 use feeds_core::settings::{
-    DEFAULT_FONT_SIZE, DEFAULT_UPDATE_INTERVAL_MINUTES, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES,
-    SETTING_FONT_SIZE, SETTING_UPDATE_INTERVAL,
+    DEFAULT_FONT_SIZE, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES, SETTING_APPEARANCE,
+    SETTING_FONT_SIZE, SETTING_UPDATE_INTERVAL, UpdateInterval,
 };
+use feeds_core::{Appearance, Feeds};
 
 const FEED: &str = "https://example.com/feed";
 
 fn open(dir: &std::path::Path) -> Feeds {
     Feeds::open(Some(dir.to_path_buf())).unwrap()
+}
+
+fn interval(minutes: i64) -> UpdateInterval {
+    UpdateInterval::from_minutes(minutes).unwrap()
 }
 
 #[test]
@@ -22,11 +26,8 @@ fn a_fresh_database_yields_the_default_settings() {
 
     let settings = feeds.get_settings().unwrap();
     assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
-    assert_eq!(
-        settings.update_interval_minutes,
-        DEFAULT_UPDATE_INTERVAL_MINUTES
-    );
-    assert!(settings.tag_colors.is_empty());
+    assert_eq!(settings.update_interval_minutes, UpdateInterval::DEFAULT);
+    assert_eq!(settings.appearance, Appearance::System);
 }
 
 #[test]
@@ -35,11 +36,14 @@ fn the_update_interval_survives_a_restart() {
 
     {
         let feeds = open(dir.path());
-        assert_eq!(feeds.set_update_interval(15).unwrap(), 15);
+        assert_eq!(feeds.set_update_interval(15).unwrap(), interval(15));
     }
 
     let feeds = open(dir.path());
-    assert_eq!(feeds.get_settings().unwrap().update_interval_minutes, 15);
+    assert_eq!(
+        feeds.get_settings().unwrap().update_interval_minutes,
+        interval(15)
+    );
     assert_eq!(
         feeds.store().get_setting(SETTING_UPDATE_INTERVAL).unwrap(),
         Some("15".to_string())
@@ -55,12 +59,70 @@ fn an_update_interval_below_the_minimum_is_rejected() {
         feeds
             .set_update_interval(MIN_UPDATE_INTERVAL_MINUTES - 1)
             .unwrap(),
-        DEFAULT_UPDATE_INTERVAL_MINUTES
+        UpdateInterval::DEFAULT
     );
     assert_eq!(
         feeds.get_settings().unwrap().update_interval_minutes,
-        DEFAULT_UPDATE_INTERVAL_MINUTES
+        UpdateInterval::DEFAULT
     );
+}
+
+#[test]
+fn saved_settings_persist_interval_and_appearance_together() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let mut expected;
+    {
+        let feeds = open(dir.path());
+        let mut settings = feeds.get_settings().unwrap();
+        settings.update_interval_minutes = interval(15);
+        settings.appearance = Appearance::Dark;
+        expected = feeds.save_settings(&settings).unwrap();
+        assert_eq!(expected.update_interval_minutes, interval(15));
+        assert_eq!(expected.appearance, Appearance::Dark);
+        expected = feeds.get_settings().unwrap();
+        assert_eq!(expected.update_interval_minutes, interval(15));
+        assert_eq!(expected.appearance, Appearance::Dark);
+    }
+
+    let feeds = open(dir.path());
+    let settings = feeds.get_settings().unwrap();
+    assert_eq!(settings.update_interval_minutes, interval(15));
+    assert_eq!(settings.appearance, Appearance::Dark);
+    assert_eq!(
+        feeds.store().get_setting(SETTING_APPEARANCE).unwrap(),
+        Some("dark".to_string())
+    );
+}
+
+#[test]
+fn an_invalid_stored_appearance_falls_back_to_system() {
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = open(dir.path());
+    feeds
+        .store()
+        .set_setting(SETTING_APPEARANCE, "sepia")
+        .unwrap();
+
+    assert_eq!(feeds.get_settings().unwrap().appearance, Appearance::System);
+}
+
+#[test]
+fn saving_the_appearance_leaves_tag_colors_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = open(dir.path());
+    feeds.add_feed(FEED).unwrap();
+    feeds.set_feed_tag(FEED, "rust").unwrap();
+    feeds.set_tag_color("rust", "#ff0000").unwrap();
+
+    let mut settings = feeds.get_settings().unwrap();
+    settings.update_interval_minutes = interval(15);
+    settings.appearance = Appearance::Dark;
+    feeds.save_settings(&settings).unwrap();
+
+    assert_eq!(feeds.get_settings().unwrap().appearance, Appearance::Dark);
+    let colors = feeds.get_tag_colors().unwrap();
+    assert_eq!(colors.get("rust").map(String::as_str), Some("#ff0000"));
 }
 
 #[test]
@@ -104,11 +166,8 @@ fn tag_colors_survive_a_restart() {
     }
 
     let feeds = open(dir.path());
-    let settings = feeds.get_settings().unwrap();
-    assert_eq!(
-        settings.tag_colors.get("rust").map(String::as_str),
-        Some("#ff0000")
-    );
+    let colors = feeds.get_tag_colors().unwrap();
+    assert_eq!(colors.get("rust").map(String::as_str), Some("#ff0000"));
 }
 
 #[test]
@@ -118,8 +177,8 @@ fn a_new_tag_is_given_a_deterministic_color() {
     feeds.add_feed(FEED).unwrap();
     feeds.set_feed_tag(FEED, "rust").unwrap();
 
-    let settings = feeds.get_settings().unwrap();
-    let color = settings.tag_colors.get("rust").cloned().unwrap();
+    let colors = feeds.get_tag_colors().unwrap();
+    let color = colors.get("rust").cloned().unwrap();
     assert_eq!(
         color,
         feeds_core::tags::default_color_for_tag("rust"),
@@ -135,12 +194,9 @@ fn an_existing_color_is_not_overwritten() {
     feeds.set_feed_tag(FEED, "rust").unwrap();
     feeds.set_tag_color("rust", "#ff0000").unwrap();
 
-    // Reading the settings assigns colors to missing tags only.
-    let settings = feeds.get_settings().unwrap();
-    assert_eq!(
-        settings.tag_colors.get("rust").map(String::as_str),
-        Some("#ff0000")
-    );
+    // Reading tag colours assigns colours to missing tags only.
+    let colors = feeds.get_tag_colors().unwrap();
+    assert_eq!(colors.get("rust").map(String::as_str), Some("#ff0000"));
 }
 
 #[test]
@@ -153,12 +209,9 @@ fn renaming_a_tag_carries_its_color_over() {
 
     feeds.rename_tag("news", "tech").unwrap();
 
-    let settings = feeds.get_settings().unwrap();
-    assert!(!settings.tag_colors.contains_key("news"));
-    assert_eq!(
-        settings.tag_colors.get("tech").map(String::as_str),
-        Some("#e66100")
-    );
+    let colors = feeds.get_tag_colors().unwrap();
+    assert!(!colors.contains_key("news"));
+    assert_eq!(colors.get("tech").map(String::as_str), Some("#e66100"));
 }
 
 #[test]
@@ -173,11 +226,8 @@ fn renaming_a_tag_keeps_the_color_of_the_new_name() {
 
     feeds.rename_tag("news", "tech").unwrap();
 
-    let settings = feeds.get_settings().unwrap();
-    assert_eq!(
-        settings.tag_colors.get("tech").map(String::as_str),
-        Some("#3584e4")
-    );
+    let colors = feeds.get_tag_colors().unwrap();
+    assert_eq!(colors.get("tech").map(String::as_str), Some("#3584e4"));
 }
 
 #[test]
@@ -190,7 +240,7 @@ fn deleting_a_tag_drops_its_color() {
 
     feeds.delete_tag("news").unwrap();
 
-    let settings = feeds.get_settings().unwrap();
-    assert!(!settings.tag_colors.contains_key("news"));
+    let colors = feeds.get_tag_colors().unwrap();
+    assert!(!colors.contains_key("news"));
     assert_eq!(feeds.get_all_tag_keys().unwrap(), Vec::<String>::new());
 }
