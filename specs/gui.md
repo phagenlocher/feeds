@@ -48,6 +48,8 @@ rounded corners
 **And** the title bar shows the window manager's minimize, maximize and close
 controls
 **And** the title uses a fixed 14 px font size that does not change with zoom
+**And** the window controls keep a fixed width and fixed-size icons that do not
+change with zoom
 **And** under server-side decorations no duplicate in-window title bar is shown
 
 **Scenario: a menu item is selected**
@@ -313,7 +315,8 @@ reloaded
 persisted to the database
 **And** the GPUI Kit `Root` applies the theme font size as the window's rem size,
 so text, controls, spacing and icons scale together
-**And** the in-window title bar keeps its fixed 14 px title font size
+**And** the in-window title bar keeps its fixed 14 px title font size and
+fixed-size window controls
 
 ### Status bar
 
@@ -409,7 +412,12 @@ Because GPUI only clips overflow to a rectangle, the application root and the
 status bar also round their backgrounds with `window_corner_radii` so no square
 corners paint behind the rounded frame. The title text uses a fixed `px(14.)`
 size rather than the rem-based theme size, so zoom does not overflow the 34 px
-bar.
+bar. `src/gpui/title_bar.rs` renders the title bar with
+`TitleBar::window_controls(false)` and adds the minimize, maximize and close
+controls itself: GPUI Kit's own controls use rem-based icon sizes, so they grow
+with the font size, while the custom controls keep a fixed 34 px width and a
+fixed-size icon. They follow the platform button layout and supported window
+controls, and round their hover backgrounds with `window_corner_radii`.
 `gpui_kit::open_window` mounts the dialog, sheet and notification layers above
 the application view.
 

@@ -12,6 +12,7 @@ mod menus;
 mod model;
 mod services;
 mod single_instance;
+mod title_bar;
 
 use std::borrow::Cow;
 use std::sync::Arc;

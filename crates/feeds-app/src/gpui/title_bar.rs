@@ -1,0 +1,228 @@
+//! Client-side window title bar with fixed-size window controls.
+
+#![allow(
+    clippy::wildcard_imports,
+    reason = "GPUI Kit exposes its API through a prelude-style glob"
+)]
+
+use gpui_kit::base::LayoutDirection;
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar, h_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+/// Fixed title-bar title size so zooming the app can never overflow the bar.
+const TITLE_BAR_FONT_SIZE: Pixels = px(14.);
+
+/// Width of one window control button, matching the fixed 34 px title bar.
+const CONTROL_WIDTH: Pixels = px(34.);
+
+/// Fixed icon size for the window controls, matching GPUI Kit's small icon at
+/// the default 14 px font size. The controls belong to the window frame and
+/// must not follow the UI zoom.
+const CONTROL_ICON_SIZE: Pixels = px(12.25);
+
+/// Render the in-window title bar.
+pub fn render(window: &Window, cx: &App, radii: Corners<Pixels>) -> impl IntoElement {
+    let is_linux = cfg!(target_os = "linux");
+    let is_macos = cfg!(target_os = "macos");
+    let is_web = cfg!(target_family = "wasm");
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    let is_maximized = window.is_maximized();
+
+    let (start, end) = if is_macos || is_web {
+        (Vec::new(), Vec::new())
+    } else {
+        let layout = window_button_layout(cx);
+        let supported = window.window_controls();
+        let start_corner = Corners {
+            top_left: radii.top_left,
+            ..Default::default()
+        };
+        let end_corner = if is_linux || !rtl {
+            Corners {
+                top_right: radii.top_right,
+                ..Default::default()
+            }
+        } else {
+            Corners {
+                top_left: radii.top_left,
+                ..Default::default()
+            }
+        };
+        let start = if is_linux {
+            side_controls(layout.left, supported, start_corner, rtl, is_maximized, cx)
+        } else {
+            Vec::new()
+        };
+        let end = side_controls(layout.right, supported, end_corner, rtl, is_maximized, cx);
+        (start, end)
+    };
+
+    TitleBar::new().window_controls(false).child(
+        h_flex()
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_between()
+            .child(
+                h_flex()
+                    .h_full()
+                    .min_w_0()
+                    .flex_1()
+                    .items_center()
+                    .children(start)
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(TITLE_BAR_FONT_SIZE)
+                            .child("Feeds"),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .h_full()
+                    .flex_shrink_0()
+                    .items_center()
+                    .children(end),
+            ),
+    )
+}
+
+fn window_button_layout(cx: &App) -> WindowButtonLayout {
+    #[cfg(target_os = "linux")]
+    {
+        cx.button_layout()
+            .unwrap_or_else(WindowButtonLayout::linux_default)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = cx;
+        WindowButtonLayout {
+            left: [None; MAX_BUTTONS_PER_SIDE],
+            right: [
+                Some(WindowButton::Minimize),
+                Some(WindowButton::Maximize),
+                Some(WindowButton::Close),
+            ],
+        }
+    }
+}
+
+fn supported_buttons(
+    buttons: [Option<WindowButton>; MAX_BUTTONS_PER_SIDE],
+    supported: WindowControls,
+) -> Vec<WindowButton> {
+    buttons
+        .into_iter()
+        .flatten()
+        .filter(|button| match button {
+            WindowButton::Minimize => supported.minimize,
+            WindowButton::Maximize => supported.maximize,
+            WindowButton::Close => true,
+        })
+        .collect()
+}
+
+fn side_controls(
+    buttons: [Option<WindowButton>; MAX_BUTTONS_PER_SIDE],
+    supported: WindowControls,
+    outer: Corners<Pixels>,
+    rtl: bool,
+    is_maximized: bool,
+    cx: &App,
+) -> Vec<AnyElement> {
+    let buttons = supported_buttons(buttons, supported);
+    let last = buttons.len().saturating_sub(1);
+    let (leftmost, rightmost) = if rtl { (last, 0) } else { (0, last) };
+
+    buttons
+        .into_iter()
+        .enumerate()
+        .map(|(ix, button)| {
+            let corner_radii = Corners {
+                top_left: if ix == leftmost {
+                    outer.top_left
+                } else {
+                    px(0.)
+                },
+                top_right: if ix == rightmost {
+                    outer.top_right
+                } else {
+                    px(0.)
+                },
+                ..Default::default()
+            };
+            control_button(button, is_maximized, corner_radii, cx).into_any_element()
+        })
+        .collect()
+}
+
+fn control_button(
+    button: WindowButton,
+    is_maximized: bool,
+    corner_radii: Corners<Pixels>,
+    cx: &App,
+) -> impl IntoElement {
+    let is_linux = cfg!(target_os = "linux");
+    let is_windows = cfg!(target_os = "windows");
+    let is_close = matches!(button, WindowButton::Close);
+    let foreground = cx.theme().foreground;
+    let hover_foreground = if is_close {
+        cx.theme().danger_foreground
+    } else {
+        cx.theme().secondary_foreground
+    };
+    let hover_background = if is_close {
+        cx.theme().danger
+    } else {
+        cx.theme().secondary_hover
+    };
+    let active_background = if is_close {
+        cx.theme().danger_active
+    } else {
+        cx.theme().secondary_active
+    };
+    let icon = match button {
+        WindowButton::Minimize => IconName::WindowMinimize,
+        WindowButton::Maximize if is_maximized => IconName::WindowRestore,
+        WindowButton::Maximize => IconName::WindowMaximize,
+        WindowButton::Close => IconName::WindowClose,
+    };
+
+    div()
+        .id(button.id())
+        .flex()
+        .w(CONTROL_WIDTH)
+        .h_full()
+        .flex_shrink_0()
+        .justify_center()
+        .items_center()
+        .rounded_tl(corner_radii.top_left)
+        .rounded_tr(corner_radii.top_right)
+        .text_color(foreground)
+        .hover(|style| style.bg(hover_background).text_color(hover_foreground))
+        .active(|style| style.bg(active_background).text_color(hover_foreground))
+        .when(is_windows, |this| {
+            this.window_control_area(match button {
+                WindowButton::Minimize => WindowControlArea::Min,
+                WindowButton::Maximize => WindowControlArea::Max,
+                WindowButton::Close => WindowControlArea::Close,
+            })
+        })
+        .when(is_linux, |this| {
+            this.on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                match button {
+                    WindowButton::Minimize => window.minimize_window(),
+                    WindowButton::Maximize => window.zoom_window(),
+                    WindowButton::Close => window.remove_window(),
+                }
+            })
+        })
+        .child(Icon::new(icon).with_size(CONTROL_ICON_SIZE))
+}
