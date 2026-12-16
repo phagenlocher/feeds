@@ -26,4 +26,4 @@ behaviour is driven directly from the scenarios in these specs.
 | [`rss-atom.md`](rss-atom.md) | Feed parsing, data models, SQLite storage, updating, read state, tags, OPML |
 | [`discovery.md`](discovery.md) | Feed discovery pipeline and platform handlers |
 | [`gui.md`](gui.md) | GPUI Kit shell, tree, dialogs, zoom, status bar, theme |
-| [`startup-update.md`](startup-update.md) | Startup update behaviour and its schedule |
+| [`automatic-updates.md`](automatic-updates.md) | Startup and periodic automatic update behaviour and schedule |

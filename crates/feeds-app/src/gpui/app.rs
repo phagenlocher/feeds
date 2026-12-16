@@ -92,6 +92,7 @@ pub struct AppRoot {
     show_search: bool,
     show_tag_filter: bool,
     startup_done: bool,
+    periodic_generation: u64,
     last_confirm: Option<(usize, Instant)>,
     _search_sub: Subscription,
     _add_sub: Subscription,
@@ -156,6 +157,7 @@ impl AppRoot {
             show_search: false,
             show_tag_filter: false,
             startup_done: false,
+            periodic_generation: 0,
             last_confirm: None,
             _search_sub: search_sub,
             _add_sub: add_sub,
@@ -170,6 +172,7 @@ impl AppRoot {
         });
         this.load_tree(cx);
         this.load_tags(cx);
+        this.schedule_next_periodic_check(cx);
         let tree_handle = this.tree.read(cx).focus_handle(cx);
         window.focus(&tree_handle, cx);
         this
@@ -177,15 +180,8 @@ impl AppRoot {
 
     fn load_tree(&mut self, cx: &mut Context<'_, Self>) {
         let handle = self.services.tree(self.tag_filter.clone());
-        let services = self.services.clone();
         cx.spawn(async move |this, cx| {
             let result = handle.await;
-            let has_feeds = services
-                .has_feeds()
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or(false);
             let result = match result {
                 Ok(result) => result,
                 Err(error) => {
@@ -208,9 +204,9 @@ impl AppRoot {
                         });
                         this.status.text.clear();
                         cx.notify();
-                        if has_feeds && !this.startup_done {
+                        if !this.startup_done {
                             this.startup_done = true;
-                            this.start_update(true, cx);
+                            this.check_for_updates(cx);
                         }
                     })
                     .ok();
@@ -776,6 +772,58 @@ impl AppRoot {
         });
     }
 
+    fn schedule_next_periodic_check(&mut self, cx: &mut Context<'_, Self>) {
+        self.periodic_generation = self.periodic_generation.wrapping_add(1);
+        let generation = self.periodic_generation;
+        let minutes = u64::try_from(self.settings.update_interval_minutes).unwrap_or_default();
+        let interval = Duration::from_secs(minutes.saturating_mul(60));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(interval).await;
+            this.update(cx, |this, cx| {
+                if this.periodic_generation == generation {
+                    this.check_for_updates(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn check_for_updates(&mut self, cx: &mut Context<'_, Self>) {
+        if self.status.busy {
+            self.schedule_next_periodic_check(cx);
+            return;
+        }
+        let services = self.services.clone();
+        cx.spawn(async move |this, cx| {
+            let due = match services.has_due_feeds().await {
+                Ok(Ok(due)) => due,
+                Ok(Err(error)) => {
+                    tracing::warn!("could not check for due feeds: {error}");
+                    false
+                }
+                Err(error) => {
+                    tracing::warn!("could not check for due feeds: {error}");
+                    false
+                }
+            };
+            if !due {
+                this.update(cx, Self::schedule_next_periodic_check).ok();
+                return;
+            }
+            this.update(cx, |this, cx| {
+                if this.status.busy {
+                    this.schedule_next_periodic_check(cx);
+                } else {
+                    tracing::info!("starting scheduled feed update");
+                    this.start_update(true, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn start_update(&mut self, scheduled: bool, cx: &mut Context<'_, Self>) {
         if self.status.busy {
             return;
@@ -830,11 +878,13 @@ impl AppRoot {
                     self.status.text.clear();
                 }
                 self.load_tree(cx);
+                self.schedule_next_periodic_check(cx);
             }
             UpdateEvent::Failed(error) => {
                 self.status.busy = false;
                 self.status.progress = None;
                 self.set_status(format!("Failed to update feeds: {error}"), cx);
+                self.schedule_next_periodic_check(cx);
             }
         }
     }
@@ -1426,6 +1476,7 @@ impl AppRoot {
                 match result {
                     Ok(Ok(saved)) => {
                         this.settings.update_interval_minutes = saved;
+                        this.schedule_next_periodic_check(cx);
                         this.set_status("Settings saved", cx);
                     }
                     Ok(Err(error)) => {

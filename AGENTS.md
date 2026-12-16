@@ -99,4 +99,4 @@ Agents may not use any other just commands.
 - `specs/gui.md`: GPUI Kit shell, tree, dialogs, zoom, status bar, theme
 - `specs/rss-atom.md`: parsing, storage, updating, read state, tags, OPML
 - `specs/discovery.md`: feed discovery pipeline and platform handlers
-- `specs/startup-update.md`: startup update behaviour and its schedule
+- `specs/automatic-updates.md`: startup and periodic automatic update behaviour and schedule

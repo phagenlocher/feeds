@@ -191,7 +191,7 @@ feed that failed
 **When** the main window mounts
 **Then** the GPUI app triggers `update_feeds(scheduled: true)` once
 **And** the startup behaviour is specified in
-[`startup-update.md`](startup-update.md)
+[`automatic-updates.md`](automatic-updates.md)
 
 **Scenario: an HTTP request fails transiently**
 **Given** a feed request fails
@@ -394,7 +394,7 @@ tag's color lives in `tag_colors`.
 `add_feed`, `delete_feed`, `feed_exists`, `get_feeds(TagFilter)`,
 `get_visible_feeds(TagFilter)`, `get_feed_nodes(TagFilter)`, `get_feed`,
 `feed_count`,
-`has_feeds`, `set_feed_user_title`, `get_entries`, `entry_count`, `unread_count`,
+`has_feeds`, `has_due_feeds`, `set_feed_user_title`, `get_entries`, `entry_count`, `unread_count`,
 `set_entry_read`, `mark_all_as_read`, `prune_feed`, `get_tags`, `set_tag`,
 `delete_tag`, `tag_keys`, `rename_tag`, `delete_tag_globally`,
 `feeds_to_update`, `feed_update_state`, `apply_update`, `apply_not_modified`,
@@ -411,9 +411,9 @@ tag's color lives in `tag_colors`.
 ### Updating
 
 `update_feeds(scheduled)` selects URLs with `feeds_to_update` and returns the
-`UpdateReport`. The GPUI app triggers `update_feeds(scheduled: true)` once on
-startup, so every eligible feed gets its first update after the program
-launches. `update_urls_with_progress` and `update_feeds_with_progress` take a
+`UpdateReport`. The GPUI app triggers `update_feeds(scheduled: true)` after an
+initial startup check and on periodic checks at the configured update interval,
+so every eligible feed gets updated automatically. `update_urls_with_progress` and `update_feeds_with_progress` take a
 `Fn(usize, usize) + Sync` callback and report `(done, total)` before and after
 the concurrent fetches; the GPUI service forwards those counts to the UI
 through a channel.

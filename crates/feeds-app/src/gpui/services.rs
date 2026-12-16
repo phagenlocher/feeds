@@ -69,10 +69,10 @@ impl FeedService {
             .spawn_blocking(move || feeds.get_all_tag_keys())
     }
 
-    /// Whether any feed is subscribed.
-    pub fn has_feeds(&self) -> JoinHandle<feeds_core::Result<bool>> {
+    /// Whether at least one feed is due for a scheduled update.
+    pub fn has_due_feeds(&self) -> JoinHandle<feeds_core::Result<bool>> {
         let feeds = self.feeds.clone();
-        self.runtime.spawn_blocking(move || feeds.has_feeds())
+        self.runtime.spawn_blocking(move || feeds.has_due_feeds())
     }
 
     /// Subscribe to a feed URL.

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use reqwest::Client;
 
+use crate::datetime;
 use crate::discovery;
 use crate::error::Result;
 use crate::http;
@@ -75,6 +76,12 @@ impl Feeds {
     /// Number of subscribed feeds.
     pub fn feed_count(&self) -> Result<i64> {
         self.store.feed_count()
+    }
+
+    /// Whether at least one feed is due for a scheduled update.
+    pub fn has_due_feeds(&self) -> Result<bool> {
+        let urls = self.store.feeds_to_update(true, datetime::now())?;
+        Ok(!urls.is_empty())
     }
 
     /// Subscribe to a feed URL (idempotent).
@@ -319,6 +326,34 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
         (dir, feeds)
+    }
+
+    #[test]
+    fn has_due_feeds_tracks_the_schedule() {
+        let (_dir, feeds) = feeds();
+        assert!(!feeds.has_due_feeds().unwrap());
+
+        feeds.add_feed(FEED).unwrap();
+        assert!(feeds.has_due_feeds().unwrap());
+
+        let parsed = crate::ParsedFeed {
+            title: Some("Example".into()),
+            link: None,
+            updated: None,
+            author: None,
+            version: "rss20".into(),
+            entries: Vec::new(),
+        };
+        let fetched = chrono::Utc::now() - chrono::Duration::minutes(10);
+        feeds
+            .store()
+            .apply_update(FEED, &parsed, None, fetched)
+            .unwrap();
+        assert!(!feeds.has_due_feeds().unwrap());
+
+        // Changing to 5 minutes shifts update_after into the past.
+        feeds.set_update_interval(5).unwrap();
+        assert!(feeds.has_due_feeds().unwrap());
     }
 
     #[test]

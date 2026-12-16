@@ -117,9 +117,10 @@ date `YYYY-MM-DD` on the right
 **Then** its entries are shown or hidden
 **And** a single click on the title area only selects the row
 
-### Startup update
+### Automatic updates
 
-The startup update is specified in [`startup-update.md`](startup-update.md).
+The startup check and periodic automatic updates are specified in
+[`automatic-updates.md`](automatic-updates.md).
 
 ### Context menus
 
@@ -190,6 +191,7 @@ in minutes
 **When** the user enters a whole number of minutes of at least 1 and confirms
 **Then** the interval is persisted through `Feeds::set_update_interval`
 **And** the status bar reads “Settings saved”
+**And** the periodic update timer restarts with the new interval
 **And** no feed update is triggered immediately
 
 **Scenario: an invalid update interval is rejected**
@@ -349,7 +351,8 @@ focused
 6. In `run`: `gpui_kit::init(cx)`, binds keys, initialises the theme, and opens
    the main window with `gpui_kit::open_window` (which wraps the view in
    `gpui_kit::base::Root`).
-7. `AppRoot::new` starts the background tree/tag loads and the startup update.
+7. `AppRoot::new` starts the background tree/tag loads and the periodic
+   update timer; the first tree load triggers the startup update check.
 
 ### Main window
 
@@ -394,7 +397,7 @@ UI code never calls `Feeds` directly.
 | Prune | `prune_feed` |
 | Tags | `get_feed_tags` (via the node) / `set_feed_tags` / `rename_tag` / `delete_tag` |
 | Settings | `settings` / `set_font_size` / `set_update_interval` / `set_tag_color` |
-| Discovery/update | `discover_feeds` / `update_feed` / `update_feeds` |
+| Discovery/update | `discover_feeds` / `update_feed` / `update_feeds` / `has_due_feeds` |
 | OPML | `export_opml` / `import_opml` |
 | Fuzzy filter | `feeds_core::fuzzy::find_matches` on the GPUI background executor |
 | File I/O | `std::fs` on the tokio runtime, only for paths from a GPUI prompt |
@@ -435,7 +438,8 @@ partial-ratio matching:
 | `status` | status text, busy flag, progress and timer generation |
 | `show_search` | search-bar visibility |
 | `last_confirm` | double-click detection for list rows |
-| `startup_done` | ensures one scheduled startup update |
+| `startup_done` | ensures one scheduled start-up check |
+| `periodic_generation` | invalidates the previous periodic-update timer |
 
 `TreeDelegate` owns the loaded `FeedNode`s, the flattened `Row` list, the
 expansion set and the selected feed/entry. The GPUI Kit `List` virtualizes the
