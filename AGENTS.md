@@ -86,6 +86,7 @@ Agents may not use any other just commands.
 - `crates/feeds-app/src/gpui/app.rs` — root view, list, dialogs and actions
 - `crates/feeds-app/src/gpui/services.rs` — tokio bridge to `feeds-core`
 - `crates/feeds-app/src/gpui/model/` — pure tree/search/date helpers
+- `crates/feeds-app/src/gpui/menu_bar.rs` — in-window menu bar and F10 handling
 - `crates/feeds-app/src/gpui/menus.rs` — menu bar definitions
 
 ## Development method

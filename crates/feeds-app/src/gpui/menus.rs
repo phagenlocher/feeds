@@ -1,26 +1,24 @@
-//! Application menu definitions for `AppMenuBar` (Linux/Windows) and the
-//! native macOS menu bar.
+//! Application menu definitions for the in-window menu bar (Linux/Windows)
+//! and the native macOS menu bar.
 
 #![allow(
     clippy::wildcard_imports,
     reason = "GPUI Kit exposes its API through a prelude-style glob"
 )]
 
-use gpui_kit::base::GlobalState;
-use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::*;
 
 use super::actions::{
     About, AddFeed, ExportOpml, ImportOpml, ManageTags, OpenSettings, ReportIssue, ToggleSearch,
     ToggleTagFilter, UpdateFeeds, ZoomIn, ZoomOut, ZoomReset,
 };
+use super::menu_bar::MenuBar;
 
 /// Install the menus and create the in-window menu bar.
-pub fn install(cx: &mut App) -> Entity<AppMenuBar> {
-    let owned = build().into_iter().map(Menu::owned).collect();
-    GlobalState::global_mut(cx).set_app_menus(owned);
+pub fn install(cx: &mut App) -> Entity<MenuBar> {
     cx.set_menus(build());
-    AppMenuBar::new(cx)
+    let owned = build().into_iter().map(Menu::owned).collect();
+    MenuBar::new(owned, cx)
 }
 
 fn build() -> Vec<Menu> {

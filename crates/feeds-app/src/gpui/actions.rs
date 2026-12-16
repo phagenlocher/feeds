@@ -5,7 +5,11 @@
     reason = "GPUI Kit exposes its API through a prelude-style glob"
 )]
 
+use gpui_kit::base::actions::{SelectLeft, SelectRight};
 use gpui_kit::*;
+
+/// Key context for the in-window menu bar.
+pub const MENU_BAR_CONTEXT: &str = "FeedsMenuBar";
 
 gpui_kit::actions!(
     feeds,
@@ -24,7 +28,8 @@ gpui_kit::actions!(
         OpenSelected,
         Dismiss,
         ReportIssue,
-        About
+        About,
+        ToggleMenuBar
     ]
 );
 
@@ -126,5 +131,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl--", ZoomOut, None),
         KeyBinding::new("ctrl-0", ZoomReset, None),
         KeyBinding::new("escape", Dismiss, None),
+        KeyBinding::new("f10", ToggleMenuBar, None),
+        KeyBinding::new("left", SelectLeft, Some(MENU_BAR_CONTEXT)),
+        KeyBinding::new("right", SelectRight, Some(MENU_BAR_CONTEXT)),
     ]);
 }

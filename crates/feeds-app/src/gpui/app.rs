@@ -26,7 +26,7 @@ use gpui_kit::component::{
     h_flex,
     input::{Input, InputEvent, InputState},
     list::{List, ListDelegate, ListEvent, ListItem, ListState},
-    menu::{AppMenuBar, ContextMenuExt, DropdownMenu},
+    menu::{ContextMenuExt, DropdownMenu},
     radio::{Radio, RadioGroup},
     status_bar::StatusBar,
     theme::{Theme, ThemeMode},
@@ -39,9 +39,10 @@ use super::WINDOW_RADIUS;
 use super::actions::{
     About, ActivateRow, AddFeed, CopyUrl, Dismiss, ExportOpml, ImportOpml, ManageTags, MarkAllRead,
     MarkEntry, OpenSelected, OpenSettings, PruneFeed, RemoveFeed, RenameFeed, ReportIssue,
-    SetTagFilter, TagFeed, ToggleSearch, ToggleTagFilter, UpdateFeed, UpdateFeeds, ZoomIn, ZoomOut,
-    ZoomReset,
+    SetTagFilter, TagFeed, ToggleMenuBar, ToggleSearch, ToggleTagFilter, UpdateFeed, UpdateFeeds,
+    ZoomIn, ZoomOut, ZoomReset,
 };
+use super::menu_bar::MenuBar;
 use super::model::dates::format_date;
 use super::model::rows::{Row, Selection, build_rows};
 use super::model::search::{SearchState, byte_ranges, entry_key};
@@ -76,7 +77,7 @@ enum DialogKind {
 )]
 pub struct AppRoot {
     services: Arc<FeedService>,
-    menu_bar: Entity<AppMenuBar>,
+    menu_bar: Entity<MenuBar>,
     tree: Entity<ListState<TreeDelegate>>,
     search: Entity<InputState>,
     add_input: Entity<InputState>,
@@ -994,6 +995,7 @@ impl Render for AppRoot {
             .on_action(cx.listener(Self::on_activate_row))
             .on_action(cx.listener(Self::on_open_selected))
             .on_action(cx.listener(Self::on_dismiss))
+            .on_action(cx.listener(Self::on_toggle_menu_bar))
             .on_action(cx.listener(Self::on_toggle_search))
             .on_action(cx.listener(Self::on_update_feeds))
             .on_action(cx.listener(Self::on_zoom_in))
@@ -1099,7 +1101,10 @@ impl AppRoot {
     }
 
     fn on_dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !self.search_state.query.is_empty() {
+        if self.search_state.query.is_empty() {
+            self.menu_bar
+                .update(cx, |menu_bar, cx| menu_bar.close_if_open(window, cx));
+        } else {
             self.search_state.clear();
             self.search.update(cx, |state, cx| {
                 state.set_value("", window, cx);
@@ -1110,6 +1115,19 @@ impl AppRoot {
             });
             cx.notify();
         }
+    }
+
+    fn on_toggle_menu_bar(
+        &mut self,
+        _: &ToggleMenuBar,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if cfg!(target_os = "macos") {
+            return;
+        }
+        self.menu_bar
+            .update(cx, |menu_bar, cx| menu_bar.toggle(window, cx));
     }
 
     fn on_toggle_search(

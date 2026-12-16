@@ -8,6 +8,7 @@
 mod actions;
 mod app;
 mod args;
+mod menu_bar;
 mod menus;
 mod model;
 mod services;

@@ -379,6 +379,23 @@ compact rem-based spacing so they scale with zoom
 focused
 **And** zoom shortcuts work while a text input is focused
 
+### Menus
+
+**Scenario: F10 opens and closes the in-window menu bar**
+**Given** the main window is on Linux or Windows and a view in it has focus
+**When** the user presses `F10`
+**Then** the first menu (`Feed`) opens and receives keyboard focus
+**When** the user presses `F10` again
+**Then** the menu closes and focus returns to the previously focused view
+
+**Scenario: keys navigate an open menu**
+**Given** an in-window menu is open
+**When** the user presses `Left` or `Right`
+**Then** the previous or next top-level menu opens with keyboard focus
+**And** `Up` and `Down` move between items
+**And** `Enter` activates the selected item
+**And** `Escape` closes the menu and restores focus
+
 ## Reference
 
 ### Entry point
@@ -430,9 +447,9 @@ menu bar `h_7()`, and dialog footers/rows use `gap_1p5()`/`gap_1()`.
 
 ### Menus
 
-`crates/feeds-app/src/gpui/menus.rs` installs the same definitions in the GPUI
-Kit menu registry (used by `AppMenuBar` on Linux/Windows) and in the native
-macOS menu bar:
+`crates/feeds-app/src/gpui/menus.rs` defines the menus once and installs them
+both in the native macOS menu bar and in the in-window menu bar on
+Linux/Windows:
 
 | Menu | Items |
 |------|-------|
@@ -441,11 +458,14 @@ macOS menu bar:
 | Help | Report Issue, About |
 
 Menu items dispatch GPUI actions; shortcut hints are derived from the key
-bindings. On Linux/Windows the menu bar is drawn in-window by GPUI Kit's
-`AppMenuBar`. Its top-level labels are clickable (internally rendered as ghost
-buttons); while a menu is open, the arrow keys navigate and switch menus and
-Enter activates, Escape closes. There is no F10/Alt activation from the closed
-state. On macOS the same definitions are installed in the native menu bar.
+bindings. On Linux/Windows the menu bar is drawn in-window by the app's
+`MenuBar` (`menu_bar.rs`) over GPUI Kit's `PopupMenu`, because GPUI Kit's
+`AppMenuBar` has no closed-state activation API. Its top-level labels are ghost
+buttons; clicking or hovering behaves as before. `F10` opens the first menu
+from the closed state and closes an open menu, restoring the previous focus.
+While a menu is open, `Left`/`Right` switch menus, `Up`/`Down` move between
+items, `Enter` activates, and `Escape` closes. `Alt` mnemonics are not
+supported. On macOS the same definitions are installed in the native menu bar.
 
 ### Services
 
@@ -522,6 +542,7 @@ rows; feed and entry rows share one height.
 | `Ctrl++` (or `Ctrl+=`) / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
 | `Enter` | Open the selected entry (or submit a dialog) |
 | `Escape` | Clear the search bar / close menus and dialogs |
+| `F10` | Open/close the in-window menu bar (Linux/Windows) |
 
 ### Single instance
 
@@ -535,6 +556,7 @@ rows; feed and entry rows share one height.
 - `crates/feeds-app/src/gpui/mod.rs` — CLI, tracing, runtime, window setup
 - `crates/feeds-app/src/gpui/app.rs` — root view, list delegate, dialogs, actions
 - `crates/feeds-app/src/gpui/services.rs` — tokio bridge to `feeds-core`
+- `crates/feeds-app/src/gpui/menu_bar.rs` — in-window menu bar and F10 handling
 - `crates/feeds-app/src/gpui/menus.rs` — menu definitions
 - `crates/feeds-app/src/gpui/actions.rs` — actions and key bindings
 - `crates/feeds-app/src/gpui/single_instance.rs` — socket activation
