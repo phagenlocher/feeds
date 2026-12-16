@@ -57,6 +57,27 @@ Agents may not use any other just commands.
   `# Panics` section. Use `drop(value)` for deliberately ignored `Result`s
   instead of `let _ = ...`. Tests may unwrap and expect freely.
 
+## Code style
+- Prefer simple, direct code over duplicated conditions. Extract a helper or
+  method when the same rule is needed in several places.
+- Keep validation and normalization in the type or method that owns the
+  invariant. Callers should use the validating constructor or helper rather
+  than repeating its checks. For example, `UpdateInterval::from_minutes`
+  rejects invalid values and `normalize_update_interval` falls back with
+  `unwrap_or_default` instead of reimplementing the minimum check.
+- Use newtypes when a primitive has a constrained meaning, so invalid values
+  cannot silently enter the domain. Use one struct for values that are saved or
+  passed together instead of parallel arguments.
+- Prefer `Option` and `Result` methods (`?`, `map`, `and_then`, `ok`,
+  `unwrap_or_default`) and early returns when they make the intent clearer
+  than a manual `match` or nested `if`. Do not contort readable code just to
+  use a combinator.
+- Keep one path for one operation. Related settings changes should build the
+  settings value once and save it through the same function rather than
+  maintaining parallel save methods.
+- Keep functions focused; extract a helper when a function grows past its
+  responsibility or when a block has a clear name of its own.
+
 ## Layout
 - `crates/feeds-core/src/parse` — `feed-rs` adapter
 - `crates/feeds-core/src/store` — SQLite storage
