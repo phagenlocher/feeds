@@ -36,6 +36,16 @@ the font size is applied to the GPUI theme
 **And** the feed tree has focus so keyboard navigation and application
 shortcuts work immediately
 
+**Scenario: the window is client-side decorated**
+**Given** the platform grants client-side decorations (for example GNOME
+Wayland, or a compositing X11 window manager)
+**When** the main window renders
+**Then** an in-window title bar titled "Feeds" is shown above the menu bar
+**And** dragging the title bar moves the window
+**And** the title bar shows the window manager's minimize, maximize and close
+controls
+**And** under server-side decorations no duplicate in-window title bar is shown
+
 **Scenario: a menu item is selected**
 **Given** the main window is open
 **When** the user selects a menu item
@@ -383,8 +393,12 @@ focused
 ### Main window
 
 `WindowOptions` sets a single window titled "Feeds" (800×600, min 480×360,
-app id `com.phagenlocher.feeds`). `gpui_kit::open_window` mounts the dialog,
-sheet and notification layers above the application view.
+app id `com.phagenlocher.feeds`), requests client-side decorations on Linux and
+uses `TitleBar::window_options()`. `AppRoot` renders the GPUI Kit `TitleBar`
+above the menu bar only when `window.window_decorations()` reports client-side
+decorations; otherwise the window manager's title bar is used.
+`gpui_kit::open_window` mounts the dialog, sheet and notification layers above
+the application view.
 
 Spacing is compact and rem-based so it scales with zoom. `AppRoot` and each
 dialog set `line_height(relative(1.35))`; list rows override GPUI Kit's

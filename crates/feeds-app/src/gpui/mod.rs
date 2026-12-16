@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use clap::Parser;
 use futures::StreamExt;
-use gpui_kit::component::Theme;
+use gpui_kit::component::{Theme, TitleBar};
 use gpui_kit::*;
 
 use app::AppRoot;
@@ -126,10 +126,14 @@ pub fn run() {
                 window_min_size: Some(size(px(480.), px(360.))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Feeds".into()),
-                    ..Default::default()
+                    ..TitleBar::title_bar_options()
                 }),
                 app_id: Some("com.phagenlocher.feeds".into()),
-                ..Default::default()
+                // Draw our own title bar on Linux so window dragging and
+                // minimize/maximize/close work under compositors such as
+                // GNOME that do not provide server-side decorations.
+                window_decorations: Some(WindowDecorations::Client),
+                ..TitleBar::window_options()
             },
             cx,
             move |window, cx| {

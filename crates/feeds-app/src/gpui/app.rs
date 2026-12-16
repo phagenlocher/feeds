@@ -18,7 +18,7 @@ use feeds_core::tags::default_color_for_tag;
 use feeds_core::{Appearance, DiscoveredFeed, FeedNode, Settings, TagColors, TagFilter};
 use futures::StreamExt;
 use gpui_kit::component::{
-    ActiveTheme as _, Colorize as _, IndexPath, Sizable as _, WindowExt as _,
+    ActiveTheme as _, Colorize as _, IndexPath, Sizable as _, TitleBar, WindowExt as _,
     button::{Button, ButtonVariants},
     checkbox::Checkbox,
     color_picker::{ColorPicker, ColorPickerState},
@@ -962,13 +962,16 @@ impl AppRoot {
 }
 
 impl Render for AppRoot {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let menu_bar = self.menu_bar.clone();
+        let title_bar = matches!(window.window_decorations(), Decorations::Client { .. })
+            .then(|| TitleBar::new().child(div().font_weight(FontWeight::SEMIBOLD).child("Feeds")));
         v_flex()
             .size_full()
             .line_height(relative(UI_LINE_HEIGHT))
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            .children(title_bar)
             .when(!cfg!(target_os = "macos"), |this| {
                 this.child(div().h_7().w_full().child(menu_bar))
             })
