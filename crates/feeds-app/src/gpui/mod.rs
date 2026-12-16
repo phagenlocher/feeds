@@ -25,6 +25,9 @@ use app::AppRoot;
 use args::Args;
 use services::FeedService;
 
+/// Corner radius of the client-decorated window, matching GNOME's own windows.
+const WINDOW_RADIUS: Pixels = px(12.);
+
 /// Read the tag colours before the window opens, falling back to no overrides.
 fn load_tag_colors(services: &FeedService) -> feeds_core::TagColors {
     match services.tag_colors() {
@@ -104,6 +107,7 @@ pub fn run() {
         Theme::update(cx, |theme| {
             theme.font_family = "Noto Sans".into();
             theme.font_size = px(font_size as f32);
+            theme.window_radius = WINDOW_RADIUS;
         });
         let mut activate_rx = activate_rx;
         cx.spawn(async move |cx| {

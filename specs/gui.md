@@ -41,9 +41,13 @@ shortcuts work immediately
 Wayland, or a compositing X11 window manager)
 **When** the main window renders
 **Then** an in-window title bar titled "Feeds" is shown above the menu bar
+**And** the window has 12 px rounded corners clipped by the client-side frame
+**And** the root surface, title bar and status bar backgrounds all follow those
+rounded corners
 **And** dragging the title bar moves the window
 **And** the title bar shows the window manager's minimize, maximize and close
 controls
+**And** the title uses a fixed 14 px font size that does not change with zoom
 **And** under server-side decorations no duplicate in-window title bar is shown
 
 **Scenario: a menu item is selected**
@@ -309,6 +313,7 @@ reloaded
 persisted to the database
 **And** the GPUI Kit `Root` applies the theme font size as the window's rem size,
 so text, controls, spacing and icons scale together
+**And** the in-window title bar keeps its fixed 14 px title font size
 
 ### Status bar
 
@@ -396,7 +401,15 @@ focused
 app id `com.phagenlocher.feeds`), requests client-side decorations on Linux and
 uses `TitleBar::window_options()`. `AppRoot` renders the GPUI Kit `TitleBar`
 above the menu bar only when `window.window_decorations()` reports client-side
-decorations; otherwise the window manager's title bar is used.
+decorations; otherwise the window manager's title bar is used. The theme's
+`window_radius` is set to 12 px so GPUI Kit's `WindowBorder` clips the
+client-side frame and its title bar to rounded corners; the GPUI Kit default is
+0 (square), and GNOME does not round client-side decorated windows itself.
+Because GPUI only clips overflow to a rectangle, the application root and the
+status bar also round their backgrounds with `window_corner_radii` so no square
+corners paint behind the rounded frame. The title text uses a fixed `px(14.)`
+size rather than the rem-based theme size, so zoom does not overflow the 34 px
+bar.
 `gpui_kit::open_window` mounts the dialog, sheet and notification layers above
 the application view.
 
