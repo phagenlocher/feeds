@@ -433,8 +433,11 @@ macOS menu bar:
 | Help | Report Issue, About |
 
 Menu items dispatch GPUI actions; shortcut hints are derived from the key
-bindings. The Linux/Windows menu bar is drawn in-window and supports F10/Alt and
-arrow-key navigation.
+bindings. On Linux/Windows the menu bar is drawn in-window by GPUI Kit's
+`AppMenuBar`. Its top-level labels are clickable (internally rendered as ghost
+buttons); while a menu is open, the arrow keys navigate and switch menus and
+Enter activates, Escape closes. There is no F10/Alt activation from the closed
+state. On macOS the same definitions are installed in the native menu bar.
 
 ### Services
 
