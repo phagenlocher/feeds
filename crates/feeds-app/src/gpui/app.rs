@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use feeds_core::fuzzy::{self, MatchSpan};
-use feeds_core::settings::UpdateInterval;
+use feeds_core::settings::{FetchTimeout, UpdateInterval};
 use feeds_core::tags::default_color_for_tag;
 use feeds_core::{Appearance, DiscoveredFeed, FeedNode, Settings, TagColors, TagFilter};
 use futures::StreamExt;
@@ -82,6 +82,7 @@ pub struct AppRoot {
     search: Entity<InputState>,
     add_input: Entity<InputState>,
     dialog_input: Entity<InputState>,
+    fetch_timeout_input: Entity<InputState>,
     add_dialog_open: bool,
     dialog_kind: Option<DialogKind>,
     choices: Option<Entity<ChoicesView>>,
@@ -105,6 +106,7 @@ pub struct AppRoot {
     _search_sub: Subscription,
     _add_sub: Subscription,
     _dialog_sub: Subscription,
+    _fetch_timeout_sub: Subscription,
     _tree_sub: Subscription,
     _theme_sub: Subscription,
 }
@@ -123,12 +125,18 @@ impl AppRoot {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Filter entries…"));
         let add_input = cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com"));
         let dialog_input = cx.new(|cx| InputState::new(window, cx));
+        let fetch_timeout_input = cx.new(|cx| InputState::new(window, cx));
         let menu_bar = super::menus::install(cx);
         let tree = cx.new(|cx| ListState::new(TreeDelegate::new(tag_colors.clone()), window, cx));
 
         let search_sub = cx.subscribe_in(&search, window, Self::on_search_event);
         let add_sub = cx.subscribe_in(&add_input, window, Self::on_add_input_event);
         let dialog_sub = cx.subscribe_in(&dialog_input, window, Self::on_dialog_input_event);
+        let fetch_timeout_sub = cx.subscribe_in(
+            &fetch_timeout_input,
+            window,
+            Self::on_fetch_timeout_input_event,
+        );
         let tree_sub = cx.subscribe(&tree, |this, _, event, cx| this.on_list_event(event, cx));
         let appearance_pref = Rc::new(Cell::new(settings.appearance));
         let observer_pref = appearance_pref.clone();
@@ -146,6 +154,7 @@ impl AppRoot {
             search,
             add_input,
             dialog_input,
+            fetch_timeout_input,
             add_dialog_open: false,
             dialog_kind: None,
             choices: None,
@@ -174,6 +183,7 @@ impl AppRoot {
             _search_sub: search_sub,
             _add_sub: add_sub,
             _dialog_sub: dialog_sub,
+            _fetch_timeout_sub: fetch_timeout_sub,
             _tree_sub: tree_sub,
             _theme_sub: theme_sub,
         };
@@ -381,6 +391,20 @@ impl AppRoot {
         }
     }
 
+    fn on_fetch_timeout_input_event(
+        &mut self,
+        _input: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if matches!(event, InputEvent::PressEnter { .. })
+            && matches!(self.dialog_kind, Some(DialogKind::Settings))
+        {
+            self.submit_dialog(window, cx);
+        }
+    }
+
     fn open_text_dialog(
         &mut self,
         kind: DialogKind,
@@ -432,7 +456,8 @@ impl AppRoot {
         };
         let value = self.dialog_input.read(cx).value().to_string();
         if matches!(kind, DialogKind::Settings) {
-            self.submit_settings_dialog(&value, window, cx);
+            let timeout = self.fetch_timeout_input.read(cx).value().to_string();
+            self.submit_settings_dialog(&value, &timeout, window, cx);
             cx.notify();
             return;
         }
@@ -1475,6 +1500,7 @@ impl AppRoot {
     fn submit_settings_dialog(
         &mut self,
         value: &str,
+        timeout_value: &str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -1488,12 +1514,23 @@ impl AppRoot {
             self.set_status("The update interval must be at least 1 minute", cx);
             return;
         };
+        let Ok(seconds) = timeout_value.trim().parse::<i64>() else {
+            self.dialog_kind = Some(DialogKind::Settings);
+            self.set_status("Please enter a whole number of seconds", cx);
+            return;
+        };
+        let Some(timeout) = FetchTimeout::from_seconds(seconds) else {
+            self.dialog_kind = Some(DialogKind::Settings);
+            self.set_status("The fetch timeout must be at least 1 second", cx);
+            return;
+        };
         let appearance = self
             .appearance_picker
             .as_ref()
             .map_or(self.settings.appearance, |picker| picker.read(cx).selected);
         let mut settings = self.settings.clone();
         settings.update_interval_minutes = interval;
+        settings.fetch_timeout_seconds = timeout;
         settings.appearance = appearance;
         window.close_dialog(cx);
         self.save_settings(settings, cx);
@@ -1514,9 +1551,14 @@ impl AppRoot {
         self.dialog_input.update(cx, |state, cx| {
             state.set_value(value, window, cx);
         });
+        let timeout_value = self.settings.fetch_timeout_seconds.as_seconds().to_string();
+        self.fetch_timeout_input.update(cx, |state, cx| {
+            state.set_value(timeout_value, window, cx);
+        });
         let picker = cx.new(|_| AppearancePicker::new(self.settings.appearance));
         self.appearance_picker = Some(picker.clone());
         let input = self.dialog_input.clone();
+        let timeout_input = self.fetch_timeout_input.clone();
         let this = cx.entity();
         let muted = cx.theme().muted_foreground;
         window.open_dialog(cx, move |dialog, _, _| {
@@ -1535,6 +1577,13 @@ impl AppRoot {
                         .child("Automatic update interval (minutes):"),
                 )
                 .child(Input::new(&input).w_full())
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child("Feed fetch timeout (seconds):"),
+                )
+                .child(Input::new(&timeout_input).w_full())
                 .footer(
                     h_flex()
                         .justify_end()
@@ -1566,6 +1615,7 @@ impl AppRoot {
                             this.settings.update_interval_minutes != saved.update_interval_minutes;
                         let appearance_changed = this.settings.appearance != saved.appearance;
                         this.settings.update_interval_minutes = saved.update_interval_minutes;
+                        this.settings.fetch_timeout_seconds = saved.fetch_timeout_seconds;
                         this.settings.appearance = saved.appearance;
                         this.appearance_pref.set(saved.appearance);
                         if interval_changed {

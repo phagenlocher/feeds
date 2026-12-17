@@ -1,7 +1,6 @@
 //! Feed update engine: conditional GET, parsing, de-duplication, scheduling.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use chrono::Utc;
 use futures::stream::{self, StreamExt};
@@ -47,8 +46,6 @@ impl CachingInfo {
     }
 }
 
-const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
-
 /// A feed that could not be updated, with a reason suitable for display.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateFailure {
@@ -74,9 +71,14 @@ pub struct UpdateReport {
 }
 
 /// Fetch and store a single feed.
-pub async fn update_feed(store: &Store, client: &Client, url: &str) -> Result<UpdateOutcome> {
+pub async fn update_feed(
+    store: &Store,
+    client: &Client,
+    url: &str,
+    timeout: settings::FetchTimeout,
+) -> Result<UpdateOutcome> {
     tracing::info!("updating feed {url}");
-    match update_feed_inner(store, client, url).await {
+    match update_feed_inner(store, client, url, timeout).await {
         Ok(outcome) => Ok(outcome),
         Err(e) => {
             tracing::warn!("feed update failed for {url}: {e}");
@@ -86,7 +88,12 @@ pub async fn update_feed(store: &Store, client: &Client, url: &str) -> Result<Up
 }
 
 /// Fetch and store a single feed, without the surrounding failure log.
-async fn update_feed_inner(store: &Store, client: &Client, url: &str) -> Result<UpdateOutcome> {
+async fn update_feed_inner(
+    store: &Store,
+    client: &Client,
+    url: &str,
+    timeout: settings::FetchTimeout,
+) -> Result<UpdateOutcome> {
     let state = store
         .feed_update_state(url)?
         .ok_or_else(|| Error::FeedNotFound(url.to_string()))?;
@@ -95,14 +102,14 @@ async fn update_feed_inner(store: &Store, client: &Client, url: &str) -> Result<
     }
 
     let caching = CachingInfo::from_json(state.caching_info.as_deref());
-    let resp = match http::get_with_retry(client, url, &caching.conditional(), FETCH_TIMEOUT).await
-    {
-        Ok(resp) => resp,
-        Err(e) => {
-            store.record_update_error(url, &e.to_string())?;
-            return Err(e);
-        }
-    };
+    let resp =
+        match http::get_with_retry(client, url, &caching.conditional(), timeout.duration()).await {
+            Ok(resp) => resp,
+            Err(e) => {
+                store.record_update_error(url, &e.to_string())?;
+                return Err(e);
+            }
+        };
 
     if resp.status() == reqwest::StatusCode::NOT_MODIFIED {
         tracing::debug!("feed {url} not modified (304)");
@@ -155,8 +162,13 @@ fn noop_outcome(url: &str, title: Option<String>, store: &Store) -> UpdateOutcom
 }
 
 /// Update the given set of feeds concurrently.
-pub async fn update_urls(store: &Store, client: &Client, urls: Vec<String>) -> UpdateReport {
-    update_urls_with_progress(store, client, urls, |_, _| {}).await
+pub async fn update_urls(
+    store: &Store,
+    client: &Client,
+    urls: Vec<String>,
+    timeout: settings::FetchTimeout,
+) -> UpdateReport {
+    update_urls_with_progress(store, client, urls, timeout, |_, _| {}).await
 }
 
 /// Update the given set of feeds concurrently, reporting `(done, total)` as
@@ -169,6 +181,7 @@ pub async fn update_urls_with_progress<F>(
     store: &Store,
     client: &Client,
     urls: Vec<String>,
+    timeout: settings::FetchTimeout,
     progress: F,
 ) -> UpdateReport
 where
@@ -188,7 +201,7 @@ where
             let progress = &progress;
             let done = &done;
             async move {
-                let result = update_feed(store, client, &url).await;
+                let result = update_feed(store, client, &url, timeout).await;
                 let completed = done.fetch_add(1, Ordering::Relaxed) + 1;
                 progress(completed, total);
                 (url, result)
@@ -231,8 +244,13 @@ fn failure_title(store: &Store, url: &str) -> String {
 }
 
 /// Update all feeds, optionally honouring the schedule.
-pub async fn update_feeds(store: &Store, client: &Client, scheduled: bool) -> Result<UpdateReport> {
-    update_feeds_with_progress(store, client, scheduled, |_, _| {}).await
+pub async fn update_feeds(
+    store: &Store,
+    client: &Client,
+    scheduled: bool,
+    timeout: settings::FetchTimeout,
+) -> Result<UpdateReport> {
+    update_feeds_with_progress(store, client, scheduled, timeout, |_, _| {}).await
 }
 
 /// Update all feeds, optionally honouring the schedule, reporting
@@ -243,6 +261,7 @@ pub async fn update_feeds_with_progress<F>(
     store: &Store,
     client: &Client,
     scheduled: bool,
+    timeout: settings::FetchTimeout,
     progress: F,
 ) -> Result<UpdateReport>
 where
@@ -254,7 +273,7 @@ where
         tracing::info!("no feeds to update");
         return Ok(UpdateReport::default());
     }
-    Ok(update_urls_with_progress(store, client, urls, progress).await)
+    Ok(update_urls_with_progress(store, client, urls, timeout, progress).await)
 }
 
 fn default_workers(feed_count: usize) -> usize {

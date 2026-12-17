@@ -4,8 +4,9 @@
 #![allow(clippy::unwrap_used)]
 
 use feeds_core::settings::{
-    DEFAULT_FONT_SIZE, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES, SETTING_APPEARANCE,
-    SETTING_FONT_SIZE, SETTING_UPDATE_INTERVAL, UpdateInterval,
+    DEFAULT_FONT_SIZE, FetchTimeout, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES,
+    SETTING_APPEARANCE, SETTING_FETCH_TIMEOUT, SETTING_FONT_SIZE, SETTING_UPDATE_INTERVAL,
+    UpdateInterval,
 };
 use feeds_core::{Appearance, Feeds};
 
@@ -19,6 +20,10 @@ fn interval(minutes: i64) -> UpdateInterval {
     UpdateInterval::from_minutes(minutes).unwrap()
 }
 
+fn timeout(seconds: i64) -> FetchTimeout {
+    FetchTimeout::from_seconds(seconds).unwrap()
+}
+
 #[test]
 fn a_fresh_database_yields_the_default_settings() {
     let dir = tempfile::tempdir().unwrap();
@@ -27,7 +32,45 @@ fn a_fresh_database_yields_the_default_settings() {
     let settings = feeds.get_settings().unwrap();
     assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
     assert_eq!(settings.update_interval_minutes, UpdateInterval::DEFAULT);
+    assert_eq!(settings.fetch_timeout_seconds, FetchTimeout::DEFAULT);
     assert_eq!(settings.appearance, Appearance::System);
+}
+
+#[test]
+fn the_fetch_timeout_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+
+    {
+        let feeds = open(dir.path());
+        let mut settings = feeds.get_settings().unwrap();
+        settings.fetch_timeout_seconds = timeout(45);
+        feeds.save_settings(&settings).unwrap();
+    }
+
+    let feeds = open(dir.path());
+    assert_eq!(
+        feeds.get_settings().unwrap().fetch_timeout_seconds,
+        timeout(45)
+    );
+    assert_eq!(
+        feeds.store().get_setting(SETTING_FETCH_TIMEOUT).unwrap(),
+        Some("45".to_string())
+    );
+}
+
+#[test]
+fn an_invalid_stored_fetch_timeout_falls_back_to_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = open(dir.path());
+    feeds
+        .store()
+        .set_setting(SETTING_FETCH_TIMEOUT, "0")
+        .unwrap();
+
+    assert_eq!(
+        feeds.get_settings().unwrap().fetch_timeout_seconds,
+        FetchTimeout::DEFAULT
+    );
 }
 
 #[test]
@@ -76,22 +119,30 @@ fn saved_settings_persist_interval_and_appearance_together() {
         let feeds = open(dir.path());
         let mut settings = feeds.get_settings().unwrap();
         settings.update_interval_minutes = interval(15);
+        settings.fetch_timeout_seconds = timeout(45);
         settings.appearance = Appearance::Dark;
         expected = feeds.save_settings(&settings).unwrap();
         assert_eq!(expected.update_interval_minutes, interval(15));
+        assert_eq!(expected.fetch_timeout_seconds, timeout(45));
         assert_eq!(expected.appearance, Appearance::Dark);
         expected = feeds.get_settings().unwrap();
         assert_eq!(expected.update_interval_minutes, interval(15));
+        assert_eq!(expected.fetch_timeout_seconds, timeout(45));
         assert_eq!(expected.appearance, Appearance::Dark);
     }
 
     let feeds = open(dir.path());
     let settings = feeds.get_settings().unwrap();
     assert_eq!(settings.update_interval_minutes, interval(15));
+    assert_eq!(settings.fetch_timeout_seconds, timeout(45));
     assert_eq!(settings.appearance, Appearance::Dark);
     assert_eq!(
         feeds.store().get_setting(SETTING_APPEARANCE).unwrap(),
         Some("dark".to_string())
+    );
+    assert_eq!(
+        feeds.store().get_setting(SETTING_FETCH_TIMEOUT).unwrap(),
+        Some("45".to_string())
     );
 }
 

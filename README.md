@@ -81,7 +81,8 @@ on first build. Packages are written to `dist/packages/`.
 ## Data
 
 * Database: `~/.feeds/feeds.db` (SQLite) — holds everything that is
-  persistent, including the settings (font size, tag colors)
+  persistent, including the settings (font size, update interval, fetch
+  timeout, appearance, tag colors)
 * Override the directory with `--data-dir` / `-d`.
 * Other flags: `--verbose` / `-v` (debug logging) and `--version`.
 

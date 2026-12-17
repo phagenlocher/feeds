@@ -240,12 +240,22 @@ impl Feeds {
                 .get_setting(settings::SETTING_UPDATE_INTERVAL)?
                 .as_deref(),
         );
+        let fetch_timeout_seconds = settings::parse_fetch_timeout(
+            self.store
+                .get_setting(settings::SETTING_FETCH_TIMEOUT)?
+                .as_deref(),
+        );
         let appearance = settings::parse_appearance(
             self.store
                 .get_setting(settings::SETTING_APPEARANCE)?
                 .as_deref(),
         );
-        let settings = Settings::new(font_size, update_interval_minutes, appearance);
+        let settings = Settings::new(
+            font_size,
+            update_interval_minutes,
+            fetch_timeout_seconds,
+            appearance,
+        );
         Ok(settings.normalized())
     }
 
@@ -291,12 +301,14 @@ impl Feeds {
 
     /// Fetch and store a single feed.
     pub async fn update_feed(&self, url: &str) -> Result<UpdateOutcome> {
-        update::update_feed(&self.store, &self.client, url).await
+        let timeout = self.get_settings()?.fetch_timeout_seconds;
+        update::update_feed(&self.store, &self.client, url, timeout).await
     }
 
     /// Update all feeds, optionally honouring the configured schedule.
     pub async fn update_feeds(&self, scheduled: bool) -> Result<update::UpdateReport> {
-        update::update_feeds(&self.store, &self.client, scheduled).await
+        let timeout = self.get_settings()?.fetch_timeout_seconds;
+        update::update_feeds(&self.store, &self.client, scheduled, timeout).await
     }
 
     /// Update all feeds, optionally honouring the configured schedule, and
@@ -309,7 +321,9 @@ impl Feeds {
     where
         F: Fn(usize, usize) + Sync,
     {
-        update::update_feeds_with_progress(&self.store, &self.client, scheduled, progress).await
+        let timeout = self.get_settings()?.fetch_timeout_seconds;
+        update::update_feeds_with_progress(&self.store, &self.client, scheduled, timeout, progress)
+            .await
     }
 
     /// Export all feeds as an OPML document.

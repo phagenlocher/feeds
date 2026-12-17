@@ -1,5 +1,7 @@
 //! Persistent application settings, stored in the database.
 
+use std::time::Duration;
+
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -13,10 +15,17 @@ pub const DEFAULT_UPDATE_INTERVAL_MINUTES: i64 = 60;
 /// Minimum scheduled-update interval, in minutes.
 pub const MIN_UPDATE_INTERVAL_MINUTES: i64 = 1;
 
+/// Default feed fetch timeout, in seconds.
+pub const DEFAULT_FETCH_TIMEOUT_SECONDS: i64 = 30;
+/// Minimum feed fetch timeout, in seconds.
+pub const MIN_FETCH_TIMEOUT_SECONDS: i64 = 1;
+
 /// Key of the font size in the `app_settings` table.
 pub const SETTING_FONT_SIZE: &str = "font_size";
 /// Key of the update interval in the `app_settings` table.
 pub const SETTING_UPDATE_INTERVAL: &str = "update_interval_minutes";
+/// Key of the feed fetch timeout in the `app_settings` table.
+pub const SETTING_FETCH_TIMEOUT: &str = "fetch_timeout_seconds";
 /// Key of the appearance preference in the `app_settings` table.
 pub const SETTING_APPEARANCE: &str = "appearance";
 
@@ -113,6 +122,64 @@ impl<'de> Deserialize<'de> for UpdateInterval {
     }
 }
 
+/// A validated feed fetch timeout, stored as whole seconds.
+///
+/// Values below [`MIN_FETCH_TIMEOUT_SECONDS`] are rejected by
+/// [`FetchTimeout::from_seconds`] and normalized to the default when parsed
+/// from stored input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FetchTimeout(i64);
+
+impl FetchTimeout {
+    /// The smallest usable timeout.
+    pub const MIN: Self = Self(MIN_FETCH_TIMEOUT_SECONDS);
+    /// The default timeout.
+    pub const DEFAULT: Self = Self(DEFAULT_FETCH_TIMEOUT_SECONDS);
+
+    /// Build a timeout from a second count, rejecting values below the
+    /// minimum.
+    #[must_use]
+    pub const fn from_seconds(seconds: i64) -> Option<Self> {
+        if seconds < MIN_FETCH_TIMEOUT_SECONDS {
+            None
+        } else {
+            Some(Self(seconds))
+        }
+    }
+
+    /// The timeout in seconds.
+    #[must_use]
+    pub const fn as_seconds(self) -> i64 {
+        self.0
+    }
+
+    /// The timeout as a standard duration.
+    #[must_use]
+    pub fn duration(self) -> Duration {
+        let seconds = u64::try_from(self.0).unwrap_or(DEFAULT_FETCH_TIMEOUT_SECONDS.unsigned_abs());
+        Duration::from_secs(seconds)
+    }
+}
+
+impl Default for FetchTimeout {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl Serialize for FetchTimeout {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_i64(self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for FetchTimeout {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let seconds = i64::deserialize(deserializer)?;
+        Ok(normalize_fetch_timeout(seconds))
+    }
+}
+
 /// Application settings, as stored in the database.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -122,6 +189,9 @@ pub struct Settings {
     /// Automatic update interval in minutes.
     #[serde(default = "default_update_interval")]
     pub update_interval_minutes: UpdateInterval,
+    /// Feed fetch timeout in seconds.
+    #[serde(default = "default_fetch_timeout")]
+    pub fetch_timeout_seconds: FetchTimeout,
     /// Preferred colour scheme.
     #[serde(default)]
     pub appearance: Appearance,
@@ -135,11 +205,16 @@ fn default_update_interval() -> UpdateInterval {
     UpdateInterval::DEFAULT
 }
 
+fn default_fetch_timeout() -> FetchTimeout {
+    FetchTimeout::DEFAULT
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             font_size: DEFAULT_FONT_SIZE,
             update_interval_minutes: UpdateInterval::DEFAULT,
+            fetch_timeout_seconds: FetchTimeout::DEFAULT,
             appearance: Appearance::System,
         }
     }
@@ -150,11 +225,13 @@ impl Settings {
     pub fn new(
         font_size: i32,
         update_interval_minutes: UpdateInterval,
+        fetch_timeout_seconds: FetchTimeout,
         appearance: Appearance,
     ) -> Self {
         Self {
             font_size,
             update_interval_minutes,
+            fetch_timeout_seconds,
             appearance,
         }
     }
@@ -189,6 +266,22 @@ pub fn parse_update_interval(raw: Option<&str>) -> UpdateInterval {
     normalize_update_interval(minutes)
 }
 
+/// Fall back to the default timeout when `seconds` is not valid.
+#[must_use]
+pub fn normalize_fetch_timeout(seconds: i64) -> FetchTimeout {
+    FetchTimeout::from_seconds(seconds).unwrap_or_default()
+}
+
+/// Parse a stored feed fetch timeout, falling back to the default when
+/// missing, invalid, or below the minimum.
+#[must_use]
+pub fn parse_fetch_timeout(raw: Option<&str>) -> FetchTimeout {
+    let seconds = raw
+        .and_then(|raw| raw.parse::<i64>().ok())
+        .unwrap_or(DEFAULT_FETCH_TIMEOUT_SECONDS);
+    normalize_fetch_timeout(seconds)
+}
+
 /// Duration for a normalized update interval, guarding against values that
 /// cannot be represented as a chrono duration.
 #[must_use]
@@ -212,31 +305,38 @@ mod tests {
         UpdateInterval::from_minutes(minutes).expect("test intervals are valid")
     }
 
+    fn timeout(seconds: i64) -> FetchTimeout {
+        FetchTimeout::from_seconds(seconds).expect("test timeouts are valid")
+    }
+
     #[test]
     fn defaults_are_sane() {
         let settings = Settings::default();
         assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
         assert_eq!(settings.update_interval_minutes, UpdateInterval::DEFAULT);
+        assert_eq!(settings.fetch_timeout_seconds, FetchTimeout::DEFAULT);
         assert_eq!(settings.appearance, Appearance::System);
     }
 
     #[test]
     fn new_keeps_the_given_values() {
-        let settings = Settings::new(15, interval(30), Appearance::Dark);
+        let settings = Settings::new(15, interval(30), timeout(45), Appearance::Dark);
         assert_eq!(settings.font_size, 15);
         assert_eq!(settings.update_interval_minutes, interval(30));
+        assert_eq!(settings.fetch_timeout_seconds, timeout(45));
         assert_eq!(settings.appearance, Appearance::Dark);
     }
 
     #[test]
     fn a_too_small_font_size_falls_back_to_the_default() {
-        let settings = Settings::new(2, interval(30), Appearance::System).normalized();
+        let settings = Settings::new(2, interval(30), timeout(45), Appearance::System).normalized();
         assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
     }
 
     #[test]
     fn a_usable_font_size_is_kept() {
-        let settings = Settings::new(MIN_FONT_SIZE, interval(30), Appearance::System).normalized();
+        let settings = Settings::new(MIN_FONT_SIZE, interval(30), timeout(45), Appearance::System)
+            .normalized();
         assert_eq!(settings.font_size, MIN_FONT_SIZE);
     }
 
@@ -290,5 +390,30 @@ mod tests {
             UpdateInterval::from_minutes(MIN_UPDATE_INTERVAL_MINUTES),
             Some(interval(MIN_UPDATE_INTERVAL_MINUTES))
         );
+    }
+
+    #[test]
+    fn stored_fetch_timeouts_fall_back_to_the_default() {
+        assert_eq!(parse_fetch_timeout(None), FetchTimeout::DEFAULT);
+        assert_eq!(parse_fetch_timeout(Some("nope")), FetchTimeout::DEFAULT);
+        assert_eq!(parse_fetch_timeout(Some("0")), FetchTimeout::DEFAULT);
+        assert_eq!(parse_fetch_timeout(Some("45")), timeout(45));
+    }
+
+    #[test]
+    fn fetch_timeouts_reject_values_below_the_minimum() {
+        assert_eq!(
+            FetchTimeout::from_seconds(MIN_FETCH_TIMEOUT_SECONDS - 1),
+            None
+        );
+        assert_eq!(
+            FetchTimeout::from_seconds(MIN_FETCH_TIMEOUT_SECONDS),
+            Some(timeout(MIN_FETCH_TIMEOUT_SECONDS))
+        );
+    }
+
+    #[test]
+    fn fetch_timeout_duration_matches_seconds() {
+        assert_eq!(timeout(45).duration(), Duration::from_secs(45));
     }
 }

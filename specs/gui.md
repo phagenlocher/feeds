@@ -198,19 +198,27 @@ backend
 **Given** the main window
 **When** the user selects Feed → Settings
 **Then** a Settings dialog is shown with the current appearance (Light, Dark
-or System) and automatic update interval in minutes
-**And** OK saves both settings and closes the dialog
+or System), automatic update interval in minutes and feed fetch timeout in
+seconds
+**And** OK saves all settings and closes the dialog
 **And** Cancel and Escape close the dialog without saving
 
 **Scenario: a valid update interval is saved**
 **Given** the Settings dialog
 **When** the user enters a whole number of minutes of at least 1 and confirms
-**Then** the interval and appearance are persisted together through
-`Feeds::save_settings`
+**Then** the interval, fetch timeout and appearance are persisted together
+through `Feeds::save_settings`
 **And** the status bar reads “Settings saved”
 **And** the periodic update timer restarts with the new interval when it
 changed
 **And** no feed update is triggered immediately
+
+**Scenario: a valid feed fetch timeout is saved**
+**Given** the Settings dialog
+**When** the user enters a whole number of seconds of at least 1 and confirms
+**Then** the timeout is persisted through `Feeds::save_settings`
+**And** the status bar reads “Settings saved”
+**And** the periodic update timer is not restarted
 
 **Scenario: changing only the appearance does not touch the timer**
 **Given** the Settings dialog
@@ -235,6 +243,12 @@ changed
 **Given** the Settings dialog
 **When** the user enters an empty, non-integer or non-positive value and confirms
 **Then** the dialog stays open and the interval is not changed
+
+**Scenario: an invalid feed fetch timeout is rejected**
+**Given** the Settings dialog
+**When** the user enters an empty, non-integer or non-positive timeout and
+confirms
+**Then** the dialog stays open and the timeout is not changed
 
 **Scenario: several feeds are discovered**
 **Given** discovery returns more than one feed

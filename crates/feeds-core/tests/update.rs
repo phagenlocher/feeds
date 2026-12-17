@@ -81,6 +81,31 @@ async fn sends_conditional_headers_and_handles_304() {
 }
 
 #[tokio::test]
+async fn uses_the_configured_fetch_timeout() {
+    use std::time::Duration;
+
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/slow");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .delay(Duration::from_secs(2))
+            .body(RSS);
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
+    let url = server.url("/slow");
+    feeds.add_feed(&url).unwrap();
+    let mut settings = feeds.get_settings().unwrap();
+    settings.fetch_timeout_seconds = feeds_core::FetchTimeout::from_seconds(1).unwrap();
+    feeds.save_settings(&settings).unwrap();
+
+    assert!(feeds.update_feed(&url).await.is_err());
+    assert_eq!(feeds.store().entry_count(&url).unwrap(), 0);
+}
+
+#[tokio::test]
 async fn records_error_on_http_failure() {
     let server = MockServer::start();
     server.mock(|when, then| {
