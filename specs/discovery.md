@@ -38,6 +38,13 @@ first
 **Given** a URL matching `*.substack.com`
 **Then** `/feed` is tried
 
+**Scenario: a Substack profile URL is added**
+**Given** a URL matching `substack.com/@HANDLE` (query parameters are ignored)
+**When** discovery starts
+**Then** the profile page is fetched
+**And** publication subdomains linked from the profile are collected
+**And** each publication's `/feed` is validated and returned
+
 **Scenario: a Medium URL is added**
 **Given** a URL matching `/@USERNAME` or `/PUBLICATION`
 **Then** `/feed/...` is tried
@@ -192,6 +199,7 @@ URL itself.
 | Platform | Feed URL pattern | Status |
 |----------|-----------------|--------|
 | Substack | `https://NEWSLETTER.substack.com/feed` | ✅ (pre-handler) |
+| Substack profile | `https://substack.com/@HANDLE` → linked publication(s) `/feed` | ✅ (pre-handler) |
 | Medium | `https://medium.com/feed/@USERNAME` | ✅ (pre-handler) |
 | Beehiiv | `https://NEWSLETTER.beehiiv.com/feed` | token; path probing |
 
