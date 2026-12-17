@@ -1993,7 +1993,7 @@ dependencies = [
 
 [[package]]
 name = "feeds-app"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "clap",
@@ -2010,7 +2010,7 @@ dependencies = [
 
 [[package]]
 name = "feeds-core"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "backon",
  "chrono",
