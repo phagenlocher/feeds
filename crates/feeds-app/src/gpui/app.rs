@@ -1568,22 +1568,38 @@ impl AppRoot {
                 .line_height(relative(UI_LINE_HEIGHT))
                 .title("Settings")
                 .w(px(420.))
-                .child(div().text_sm().text_color(muted).child("Appearance:"))
-                .child(picker.clone())
                 .child(
-                    div()
-                        .text_sm()
-                        .text_color(muted)
-                        .child("Automatic update interval (minutes):"),
+                    v_flex()
+                        .gap_2()
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child(div().text_sm().text_color(muted).child("Appearance:"))
+                                .child(picker.clone()),
+                        )
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(muted)
+                                        .child("Automatic update interval (minutes):"),
+                                )
+                                .child(Input::new(&input).w_full()),
+                        )
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(muted)
+                                        .child("Feed fetch timeout (seconds):"),
+                                )
+                                .child(Input::new(&timeout_input).w_full()),
+                        ),
                 )
-                .child(Input::new(&input).w_full())
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(muted)
-                        .child("Feed fetch timeout (seconds):"),
-                )
-                .child(Input::new(&timeout_input).w_full())
                 .footer(
                     h_flex()
                         .justify_end()
