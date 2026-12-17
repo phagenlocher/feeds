@@ -93,6 +93,7 @@ pub async fn try_substack(client: &Client, url: &str) -> Vec<DiscoveredFeed> {
         return Vec::new();
     };
     tracing::info!("detected Substack profile: {profile_url}");
+    tracing::debug!("trying Substack profile URL: {profile_url}");
 
     let resp = match client
         .get(&profile_url)

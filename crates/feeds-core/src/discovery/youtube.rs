@@ -104,12 +104,14 @@ async fn user_feed(client: &Client, user: &str) -> Vec<DiscoveredFeed> {
 
 /// Resolve a channel URL to a `UC...` channel ID via the `resolve_url` API.
 async fn resolve_channel_id(client: &Client, channel_url: &str) -> Option<String> {
+    let resolve_url = "https://www.youtube.com/youtubei/v1/navigation/resolve_url";
+    tracing::debug!("trying YouTube resolve_url {resolve_url} for {channel_url}");
     let body = json!({
         "context": { "client": { "clientName": "WEB", "clientVersion": YOUTUBE_CLIENT_VERSION } },
         "url": channel_url,
     });
     let resp = client
-        .post("https://www.youtube.com/youtubei/v1/navigation/resolve_url")
+        .post(resolve_url)
         .json(&body)
         .timeout(OEMBED_TIMEOUT)
         .send()
@@ -135,6 +137,7 @@ async fn feed_from_video_id(client: &Client, video_id: &str) -> Vec<DiscoveredFe
     let url = format!(
         "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
     );
+    tracing::debug!("trying YouTube oEmbed URL: {url}");
     let Some(value) = client
         .get(url)
         .timeout(OEMBED_TIMEOUT)

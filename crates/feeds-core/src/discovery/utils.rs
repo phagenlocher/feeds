@@ -14,6 +14,7 @@ pub const FEED_TIMEOUT: Duration = Duration::from_secs(10);
 ///
 /// Returns a one-element vector on success, or an empty vector.
 pub async fn validate_feed(client: &Client, feed_url: &str) -> Vec<DiscoveredFeed> {
+    tracing::debug!("trying candidate feed URL: {feed_url}");
     let resp = match client.get(feed_url).timeout(FEED_TIMEOUT).send().await {
         Ok(resp) => resp,
         Err(e) => {

@@ -57,6 +57,7 @@ pub async fn discover_feeds(client: &Client, url: &str) -> Result<Vec<Discovered
     }
 
     // Stage 2..5: fetch and inspect the response.
+    tracing::debug!("trying page URL for feed discovery: {url}");
     let resp = match http::get_with_retry(
         client,
         url,

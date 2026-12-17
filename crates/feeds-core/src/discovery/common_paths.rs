@@ -52,6 +52,7 @@ pub async fn probe_common_paths(client: &Client, url: &str) -> Vec<DiscoveredFee
             if !seen.insert(feed_url.clone()) {
                 continue;
             }
+            tracing::debug!("probing common feed URL: {feed_url}");
             let Ok(resp) = client
                 .get(&feed_url)
                 .timeout(PROBE_TIMEOUT)
