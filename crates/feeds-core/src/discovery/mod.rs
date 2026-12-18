@@ -102,7 +102,7 @@ async fn extract_feeds_from_response(
         return Vec::new();
     };
 
-    let mut feeds: Vec<DiscoveredFeed> = Vec::new();
+    let mut candidates = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
     // Method 1: the response itself is a feed.
@@ -126,7 +126,7 @@ async fn extract_feeds_from_response(
         let text = String::from_utf8_lossy(&bytes);
         for feed in html::extract_feed_links(&text, &final_url) {
             if seen.insert(feed.url.clone()) {
-                feeds.push(feed);
+                candidates.push(feed);
             }
         }
     }
@@ -135,13 +135,16 @@ async fn extract_feeds_from_response(
     if let Some(header_value) = link_header {
         for feed in link_header::parse_link_header(&header_value, &final_url) {
             if seen.insert(feed.url.clone()) {
-                feeds.push(feed);
+                candidates.push(feed);
             }
         }
     }
 
-    // Method 4: common-path probing (HTML only, and only if still empty).
+    let mut feeds = validate_candidates(client, candidates).await;
+
+    // Method 4: common-path probing (HTML only, and only if no valid feeds).
     if feeds.is_empty() && is_html {
+        let mut seen = std::collections::HashSet::new();
         for feed in common_paths::probe_common_paths(client, &final_url).await {
             if seen.insert(feed.url.clone()) {
                 feeds.push(feed);
@@ -149,6 +152,34 @@ async fn extract_feeds_from_response(
         }
     }
 
+    feeds
+}
+
+/// Validate advertisements without following links from non-feed responses.
+async fn validate_candidates(
+    client: &Client,
+    candidates: Vec<DiscoveredFeed>,
+) -> Vec<DiscoveredFeed> {
+    let mut feeds = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for candidate in candidates {
+        if seen.contains(&candidate.url) {
+            continue;
+        }
+        let Some(validated) = utils::validate_feed(client, &candidate.url)
+            .await
+            .into_iter()
+            .next()
+        else {
+            continue;
+        };
+        if seen.insert(validated.url.clone()) {
+            feeds.push(DiscoveredFeed {
+                url: validated.url,
+                ..candidate
+            });
+        }
+    }
     feeds
 }
 

@@ -15,7 +15,7 @@ is? No problem.
 Or do you only want to add the feed of a tag like `https://lobste.rs/t/compilers`?
 Just paste it.
 **feeds** tries to discover RSS/Atom/JSON Feed URLs from arbitrary URLs and
-gives you a choice on which discovered feeds to add.
+checks that they return parseable feeds before offering them to add.
 
 There is also special logic for adding feeds from:
 

@@ -33,11 +33,14 @@ pub async fn validate_feed(client: &Client, feed_url: &str) -> Vec<DiscoveredFee
     let Ok(bytes) = resp.bytes().await else {
         return Vec::new();
     };
-    match parse::feed_title(&bytes) {
-        Some(title) => vec![DiscoveredFeed {
+    match parse::parse_bytes(&bytes) {
+        Ok(parsed) => vec![DiscoveredFeed {
+            title: parsed.title.unwrap_or_else(|| final_url.clone()),
             url: final_url,
-            title,
         }],
-        None => Vec::new(),
+        Err(error) => {
+            tracing::debug!("feed {feed_url} is not valid (parse: {error})");
+            Vec::new()
+        }
     }
 }

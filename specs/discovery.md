@@ -93,7 +93,8 @@ as `rel="stylesheet alternate"`
 
 **Scenario: a page advertises several feeds**
 **Given** more than one matching `<link>` element
-**Then** all feeds are collected and presented for selection
+**Then** all candidate URLs are collected
+**And** only candidates that pass feed validation are returned to the UI
 
 ### HTTP Link headers
 
@@ -101,14 +102,27 @@ as `rel="stylesheet alternate"`
 **Given** a response with a `Link` header containing `rel="alternate"` and a
 feed MIME type
 **When** `discovery::link_header::parse_link_header` parses it
-**Then** the entries are returned
+**Then** candidate URLs are collected
 **And** relative `href` values are resolved against the response URL
+**And** only candidates that pass feed validation are returned to the UI
+
+**Scenario: advertised candidates are validated before being offered**
+**Given** HTML or HTTP Link advertisements for feed URLs
+**When** discovery checks the candidates
+**Then** each distinct candidate URL is fetched and its response body is parsed
+as a feed
+**And** HTTP failures, non-feed bodies and redirects to non-feed pages are
+excluded without preventing other candidates from being returned
+**And** successful redirects use the final feed URL
+**And** duplicate final URLs are returned only once, in advertisement order
+(HTML candidates before HTTP Link candidates), retaining the first advertised
+label
 
 ### Path probing
 
 **Scenario: no earlier stage found a feed**
-**Given** the response is HTML and did not yield a feed through the previous
-stages
+**Given** the response is HTML and did not yield a valid feed through the
+previous stages, including when every advertised candidate failed validation
 **When** `discovery::common_paths::probe_common_paths` runs
 **Then** well-known feed paths are probed relative to the domain root and the
 current page's parent directory
@@ -120,7 +134,8 @@ current page's parent directory
 **Given** a candidate feed URL
 **When** `discovery::utils::validate_feed` fetches it
 **Then** it returns a one-element list containing a `DiscoveredFeed { url,
-title }` (the final URL and feed title) if `parse::feed_title` recognises it
+title }` (the final URL and feed title) if `parse::parse_bytes` recognises it
+**And** a parseable feed without a title uses its final URL as the title
 **And** otherwise it returns `[]`
 
 ### Add Feed UI integration
@@ -161,7 +176,8 @@ Defined in `discovery::FEED_MIME_TYPES`:
 
 `rel` is matched by token, so multi-value forms like
 `rel="stylesheet alternate"` work. A page may advertise multiple feeds; they are
-all collected and presented for selection.
+collected as candidates, fetched and parsed before being offered. Only valid
+feeds are returned to the UI; advertised labels are retained.
 
 ### Well-known paths
 
@@ -236,8 +252,9 @@ Given a URL:
 │
 ├─ 2. Fetch the page →
 │       ├─ Parse as feed directly via feed-rs                ✅ implemented
-│       ├─ Parse HTML <link rel="alternate"> tags            ✅ implemented
-│       ├─ Check HTTP Link header for rel="alternate"       ✅ implemented
+│       ├─ Extract HTML <link rel="alternate"> candidates    ✅ implemented
+│       ├─ Extract HTTP Link rel="alternate" candidates      ✅ implemented
+│       ├─ Validate and deduplicate advertised feeds         ✅ implemented
 │       └─ Probe well-known paths                            ✅ implemented
 │
 ├─ 3. Bluesky / Mastodon / Tumblr / Beehiiv?                ❌ no dedicated handlers

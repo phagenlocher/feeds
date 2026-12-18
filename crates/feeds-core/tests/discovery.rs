@@ -36,12 +36,19 @@ async fn detects_html_link_tags() {
                 </head><body></body></html>"#,
         );
     });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/feed.xml");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Feed title</title></channel></rss>");
+    });
 
     let url = server.url("/blog");
     let feeds = discovery::discover_feeds(&client(), &url).await.unwrap();
     assert_eq!(feeds.len(), 1);
     assert_eq!(feeds[0].url, server.url("/feed.xml"));
     assert_eq!(feeds[0].title, "RSS");
+    feed.assert();
 }
 
 #[tokio::test]
@@ -57,11 +64,250 @@ async fn detects_link_header() {
             )
             .body("<html><head></head><body></body></html>");
     });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/feed.xml");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Feed title</title></channel></rss>");
+    });
 
     let url = server.url("/page");
     let feeds = discovery::discover_feeds(&client(), &url).await.unwrap();
     assert_eq!(feeds.len(), 1);
     assert_eq!(feeds[0].url, server.url("/feed.xml"));
+    feed.assert();
+}
+
+#[tokio::test]
+async fn excludes_broken_advertised_feeds() {
+    // Both HTML and HTTP Link advertisements must be validated, including
+    // redirects back to the page (as on ithinkilikeyou.net).
+    for in_html in [true, false] {
+        let server = MockServer::start();
+        server.mock(|when, then| {
+            when.method(GET).path("/");
+            let then = then.status(200).header("content-type", "text/html");
+            if in_html {
+                then.body(
+                    r#"<html><head>
+                        <link rel="alternate" type="application/rss+xml" href="/feed/">
+                        <link rel="alternate" type="application/rss+xml" href="/malformed.xml">
+                        <link rel="alternate" type="application/rss+xml" href="/unavailable.xml">
+                        <link rel="alternate" type="application/rss+xml" title="Comments" href="/comments/feed/">
+                    </head></html>"#,
+                );
+            } else {
+                then.header(
+                    "link",
+                    concat!(
+                        r#"</feed/>; rel="alternate"; type="application/rss+xml","#,
+                        r#"</malformed.xml>; rel="alternate"; type="application/rss+xml","#,
+                        r#"</unavailable.xml>; rel="alternate"; type="application/rss+xml","#,
+                        r#"</comments/feed/>; rel="alternate"; type="application/rss+xml"; title="Comments""#
+                    ),
+                )
+                .body("<html></html>");
+            }
+        });
+        let redirected = server.mock(|when, then| {
+            when.method(GET).path("/feed/");
+            then.status(301).header("location", server.url("/"));
+        });
+        let malformed = server.mock(|when, then| {
+            when.method(GET).path("/malformed.xml");
+            then.status(200)
+                .header("content-type", "application/rss+xml")
+                .body("not a feed");
+        });
+        let unavailable = server.mock(|when, then| {
+            when.method(GET).path("/unavailable.xml");
+            then.status(503);
+        });
+        let comments = server.mock(|when, then| {
+            when.method(GET).path("/comments/feed/");
+            then.status(200)
+                .header("content-type", "application/rss+xml")
+                .body("<rss version=\"2.0\"><channel><title>Comments feed</title></channel></rss>");
+        });
+
+        let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+            .await
+            .unwrap();
+        assert_eq!(
+            feeds,
+            vec![feeds_core::DiscoveredFeed {
+                url: server.url("/comments/feed/"),
+                title: "Comments".to_string(),
+            }]
+        );
+        redirected.assert();
+        malformed.assert();
+        unavailable.assert();
+        comments.assert();
+    }
+}
+
+#[tokio::test]
+async fn deduplicates_advertised_feeds_after_validation_and_preserves_order() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200)
+            .header("content-type", "text/html")
+            .header(
+                "link",
+                concat!(
+                    r#"</old.xml>; rel="alternate"; type="application/rss+xml","#,
+                    r#"</current.xml>; rel="alternate"; type="application/rss+xml""#
+                ),
+            )
+            .body(
+                r#"<html><head>
+                    <link rel="alternate" type="application/rss+xml" title="RSS" href="/old.xml">
+                    <link rel="alternate" type="application/feed+json" title="JSON" href="/feed.json">
+                </head></html>"#,
+            );
+    });
+    let redirected = server.mock(|when, then| {
+        when.method(GET).path("/old.xml");
+        then.status(301)
+            .header("location", server.url("/current.xml"));
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/current.xml");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Current</title></channel></rss>");
+    });
+    let json = server.mock(|when, then| {
+        when.method(GET).path("/feed.json");
+        then.status(200)
+            .header("content-type", "application/feed+json")
+            .body(
+                r#"{"version":"https://jsonfeed.org/version/1.1","title":"JSON feed","items":[]}"#,
+            );
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![
+            feeds_core::DiscoveredFeed {
+                url: server.url("/current.xml"),
+                title: "RSS".to_string(),
+            },
+            feeds_core::DiscoveredFeed {
+                url: server.url("/feed.json"),
+                title: "JSON".to_string(),
+            },
+        ]
+    );
+    redirected.assert();
+    json.assert();
+}
+
+#[tokio::test]
+async fn accepts_an_advertised_feed_without_a_title() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200).header("content-type", "text/html").body(
+            r#"<link rel="alternate" type="application/rss+xml" title="Untitled" href="/untitled.xml">"#,
+        );
+    });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/untitled.xml");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel></channel></rss>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(feeds.len(), 1);
+    assert_eq!(feeds[0].url, server.url("/untitled.xml"));
+    assert_eq!(feeds[0].title, "Untitled");
+    feed.assert();
+}
+
+#[tokio::test]
+async fn validates_a_feed_without_a_title() {
+    let server = MockServer::start();
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/untitled.xml");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel></channel></rss>");
+    });
+
+    let url = server.url("/untitled.xml");
+    let feeds = discovery::utils::validate_feed(&client(), &url).await;
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: url.clone(),
+            title: url,
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
+async fn probes_common_paths_when_all_advertised_feeds_are_invalid() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200)
+            .header("content-type", "text/html")
+            .header(
+                "link",
+                r#"</missing.xml>; rel="alternate"; type="application/rss+xml""#,
+            )
+            .body(r#"<link rel="alternate" type="application/rss+xml" href="/missing.xml">"#);
+    });
+    let missing = server.mock(|when, then| {
+        when.method(GET).path("/missing.xml");
+        then.status(404);
+    });
+    let fallback = server.mock(|when, then| {
+        when.method(GET).path("/feed");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Fallback</title></channel></rss>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(feeds.len(), 1);
+    assert_eq!(feeds[0].url, server.url("/feed"));
+    assert_eq!(feeds[0].title, "Fallback");
+    missing.assert();
+    fallback.assert();
+}
+
+#[tokio::test]
+async fn returns_no_feeds_when_advertised_and_common_paths_are_invalid() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body(r#"<link rel="alternate" type="application/rss+xml" href="/missing.xml">"#);
+    });
+    let missing = server.mock(|when, then| {
+        when.method(GET).path("/missing.xml");
+        then.status(404);
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(feeds, []);
+    missing.assert();
 }
 
 #[tokio::test]
