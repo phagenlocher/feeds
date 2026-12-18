@@ -35,6 +35,7 @@ pub const FEED_PATHS: &[&str] = &[
     "/rss.xml",
     "/blog?format=rss",
     "/blog-feed.xml",
+    "/blog/rss.xml",
     "/blogs/news.atom",
     "/collections/all.atom",
     "/feeds/posts/default",
