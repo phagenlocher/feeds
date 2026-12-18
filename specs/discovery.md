@@ -196,6 +196,9 @@ root and the current page's parent directory:
 | `/feed/atom/` | WordPress Atom |
 | `/feed/rdf/` | WordPress RDF |
 | `/feed/rss/`, `/feed/rss2/` | WordPress RSS formats |
+| `/?feed=rss2`, `/?feed=atom` | WordPress with plain permalinks |
+| `/wp-rss2.php`, `/wp-atom.php`, `/wp-rdf.php`, `/wp-rss.php` | Legacy WordPress feed endpoints |
+| `/feed/podcast/` | WordPress podcast plugins |
 | `/feed.xml` | Static-site generators (Hugo, Jekyll) |
 | `/feed.json` | JSON Feed |
 | `/index.xml` | Hugo, Jekyll |

@@ -423,6 +423,64 @@ async fn probes_common_paths_when_advertised_feeds_are_invalid() {
 }
 
 #[tokio::test]
+async fn discovers_wordpress_plain_permalink_feed() {
+    let server = MockServer::start();
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/").query_param("feed", "rss2");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Plain</title></channel></rss>");
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/").query_param_missing("feed");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/?feed=rss2"),
+            title: "Plain".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
+async fn discovers_wordpress_podcast_feed() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/feed/podcast/");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Podcast</title></channel></rss>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/feed/podcast/"),
+            title: "Podcast".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {
