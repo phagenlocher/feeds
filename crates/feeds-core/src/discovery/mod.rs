@@ -140,47 +140,50 @@ async fn extract_feeds_from_response(
         }
     }
 
-    let mut feeds = validate_candidates(client, candidates).await;
+    let mut feeds: Vec<DiscoveredFeed> = Vec::new();
+    let mut validated_urls = std::collections::HashSet::new();
+    let mut probed = false;
 
-    // Method 4: common-path probing (HTML only, and only if no valid feeds).
-    if feeds.is_empty() && is_html {
-        let mut seen = std::collections::HashSet::new();
-        for feed in common_paths::probe_common_paths(client, &final_url).await {
-            if seen.insert(feed.url.clone()) {
-                feeds.push(feed);
+    for candidate in candidates {
+        if let Some(validated) = utils::validate_feed(client, &candidate.url)
+            .await
+            .into_iter()
+            .next()
+        {
+            if validated_urls.insert(validated.url.clone()) {
+                feeds.push(DiscoveredFeed {
+                    url: validated.url,
+                    ..candidate
+                });
             }
+            continue;
         }
+        if is_html && !probed {
+            probed = true;
+            append_probed_feeds(client, &final_url, &mut feeds, &mut validated_urls).await;
+        }
+    }
+
+    // Method 4: common-path probing (HTML only, when no candidate was valid
+    // or any advertised candidate failed validation).
+    if feeds.is_empty() && is_html && !probed {
+        append_probed_feeds(client, &final_url, &mut feeds, &mut validated_urls).await;
     }
 
     feeds
 }
 
-/// Validate advertisements without following links from non-feed responses.
-async fn validate_candidates(
+async fn append_probed_feeds(
     client: &Client,
-    candidates: Vec<DiscoveredFeed>,
-) -> Vec<DiscoveredFeed> {
-    let mut feeds = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for candidate in candidates {
-        if seen.contains(&candidate.url) {
-            continue;
-        }
-        let Some(validated) = utils::validate_feed(client, &candidate.url)
-            .await
-            .into_iter()
-            .next()
-        else {
-            continue;
-        };
-        if seen.insert(validated.url.clone()) {
-            feeds.push(DiscoveredFeed {
-                url: validated.url,
-                ..candidate
-            });
+    url: &str,
+    feeds: &mut Vec<DiscoveredFeed>,
+    seen: &mut std::collections::HashSet<String>,
+) {
+    for feed in common_paths::probe_common_paths(client, url).await {
+        if seen.insert(feed.url.clone()) {
+            feeds.push(feed);
         }
     }
-    feeds
 }
 
 #[cfg(test)]

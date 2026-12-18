@@ -122,11 +122,14 @@ label
 
 **Scenario: no earlier stage found a feed**
 **Given** the response is HTML and did not yield a valid feed through the
-previous stages, including when every advertised candidate failed validation
+previous stages, or an advertised candidate failed validation
 **When** `discovery::common_paths::probe_common_paths` runs
 **Then** well-known feed paths are probed relative to the domain root and the
 current page's parent directory
 **And** each candidate is validated via `parse::feed_title`
+**And** fallback feeds replace a failed advertised candidate in the result
+order
+**And** duplicate final feed URLs are returned only once
 
 ### Feed validation
 
@@ -186,6 +189,9 @@ Defined as `discovery::common_paths::FEED_PATHS`:
 | Path | Primary target |
 |------|---------------|
 | `/feed/`, `/feed` | WordPress |
+| `/feed/atom/` | WordPress Atom |
+| `/feed/rdf/` | WordPress RDF |
+| `/feed/rss/`, `/feed/rss2/` | WordPress RSS formats |
 | `/feed.xml` | Static-site generators (Hugo, Jekyll) |
 | `/feed.json` | JSON Feed |
 | `/index.xml` | Hugo, Jekyll |

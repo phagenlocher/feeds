@@ -12,6 +12,10 @@ use crate::parse;
 pub const FEED_PATHS: &[&str] = &[
     "/feed/",
     "/feed",
+    "/feed/atom/",
+    "/feed/rdf/",
+    "/feed/rss/",
+    "/feed/rss2/",
     "/feed.xml",
     "/feed.json",
     "/index.xml",
@@ -44,12 +48,13 @@ pub async fn probe_common_paths(client: &Client, url: &str) -> Vec<DiscoveredFee
     }
 
     let mut feeds = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen_urls = std::collections::HashSet::new();
+    let mut seen_final_urls = std::collections::HashSet::new();
 
     for prefix in prefixes {
         for path in FEED_PATHS {
             let feed_url = format!("{prefix}{path}");
-            if !seen.insert(feed_url.clone()) {
+            if !seen_urls.insert(feed_url.clone()) {
                 continue;
             }
             tracing::debug!("probing common feed URL: {feed_url}");
@@ -63,6 +68,9 @@ pub async fn probe_common_paths(client: &Client, url: &str) -> Vec<DiscoveredFee
                 continue;
             };
             let final_url = resp.url().to_string();
+            if seen_final_urls.contains(&final_url) {
+                continue;
+            }
             let Ok(bytes) = resp.bytes().await else {
                 continue;
             };
@@ -72,10 +80,12 @@ pub async fn probe_common_paths(client: &Client, url: &str) -> Vec<DiscoveredFee
                 } else {
                     title
                 };
-                feeds.push(DiscoveredFeed {
-                    url: final_url,
-                    title,
-                });
+                if seen_final_urls.insert(final_url.clone()) {
+                    feeds.push(DiscoveredFeed {
+                        url: final_url,
+                        title,
+                    });
+                }
             }
         }
     }

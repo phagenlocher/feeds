@@ -140,7 +140,7 @@ async fn excludes_broken_advertised_feeds() {
                 title: "Comments".to_string(),
             }]
         );
-        redirected.assert();
+        redirected.assert_calls(2);
         malformed.assert();
         unavailable.assert();
         comments.assert();
@@ -333,6 +333,93 @@ async fn probes_common_paths_as_fallback() {
             .iter()
             .any(|feed| feed.title == "Probed" && feed.url.ends_with("/feed"))
     );
+}
+
+#[tokio::test]
+async fn discovers_wordpress_atom_feed_as_fallback() {
+    let server = MockServer::start();
+    let main = server.mock(|when, then| {
+        when.method(GET).path("/feed/");
+        then.status(301).header("location", server.url("/"));
+    });
+    let comments = server.mock(|when, then| {
+        when.method(GET).path("/comments/feed/");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Comments</title></channel></rss>");
+    });
+    let atom = server.mock(|when, then| {
+        when.method(GET).path("/feed/atom/");
+        then.status(200)
+            .header("content-type", "application/atom+xml")
+            .body("<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Main</title></feed>");
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200).header("content-type", "text/html").body(
+            r#"<html><head>
+                <link rel="alternate" type="application/rss+xml" title="Main" href="/feed/">
+                <link rel="alternate" type="application/rss+xml" title="Comments" href="/comments/feed/">
+            </head></html>"#,
+        );
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![
+            feeds_core::DiscoveredFeed {
+                url: server.url("/feed/atom/"),
+                title: "Main".to_string(),
+            },
+            feeds_core::DiscoveredFeed {
+                url: server.url("/comments/feed/"),
+                title: "Comments".to_string(),
+            },
+        ]
+    );
+    // Candidate validation and path probing both request the advertised feed.
+    main.assert_calls(2);
+    comments.assert();
+    atom.assert();
+}
+
+#[tokio::test]
+async fn probes_common_paths_when_advertised_feeds_are_invalid() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200).header("content-type", "text/html").body(
+            r#"<html><head>
+                <link rel="alternate" type="application/rss+xml" href="/missing.xml">
+            </head></html>"#,
+        );
+    });
+    let missing = server.mock(|when, then| {
+        when.method(GET).path("/missing.xml");
+        then.status(404);
+    });
+    let atom = server.mock(|when, then| {
+        when.method(GET).path("/feed/atom/");
+        then.status(200)
+            .header("content-type", "application/atom+xml")
+            .body("<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Atom</title></feed>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/feed/atom/"),
+            title: "Atom".to_string(),
+        }]
+    );
+    missing.assert();
+    atom.assert();
 }
 
 #[tokio::test]
