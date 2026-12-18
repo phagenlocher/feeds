@@ -35,6 +35,8 @@ pub const FEED_PATHS: &[&str] = &[
     "/rss.xml",
     "/blog?format=rss",
     "/feeds/posts/default",
+    "/?format=feed&type=rss",
+    "/index.php?format=feed&type=rss",
 ];
 
 /// Feed path suffixes probed relative to the current page URL.
@@ -46,6 +48,8 @@ pub const PAGE_FEED_PATHS: &[&str] = &[
     "rss.xml",
     "atom.xml",
     "?type=9818",
+    "?format=feed&type=rss",
+    ".feed?type=rss",
 ];
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -115,12 +119,17 @@ fn page_candidate(page: &Url, suffix: &str) -> Url {
     }
     let (suffix_path, query) = split_path_query(suffix);
     let page_path = page.path();
-    let base = if page_path.ends_with('/') {
-        page_path.to_string()
+    let combined = if suffix_path.starts_with('.') {
+        format!("{}{suffix_path}", page_path.trim_end_matches('/'))
     } else {
-        format!("{page_path}/")
+        let base = if page_path.ends_with('/') {
+            page_path.to_string()
+        } else {
+            format!("{page_path}/")
+        };
+        format!("{base}{}", suffix_path.trim_start_matches('/'))
     };
-    url.set_path(&format!("{base}{}", suffix_path.trim_start_matches('/')));
+    url.set_path(&combined);
     url.set_query(query);
     url
 }
@@ -203,6 +212,12 @@ mod tests {
 
         let page = probe_candidates("https://example.com/blog");
         assert!(page.contains(&"https://example.com/blog?format=rss".to_string()));
+    }
+
+    #[test]
+    fn builds_extension_style_candidates() {
+        let candidates = probe_candidates("https://example.com/blog/");
+        assert!(candidates.contains(&"https://example.com/blog.feed?type=rss".to_string()));
     }
 
     #[test]

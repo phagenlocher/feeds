@@ -206,6 +206,7 @@ root and the current page's parent directory:
 | `/rss`, `/rss/`, `/rss.xml` | Tumblr, Ghost, generic RSS |
 | `/blog?format=rss` | Squarespace |
 | `/feeds/posts/default` | Blogger |
+| `/?format=feed&type=rss`, `/index.php?format=feed&type=rss` | Joomla |
 
 Defined as `discovery::common_paths::PAGE_FEED_PATHS`, appended to the current
 page URL:
@@ -217,6 +218,7 @@ page URL:
 | `rss`, `rss/`, `rss.xml` | Ghost-like page feeds, generic RSS |
 | `atom.xml` | Generic Atom |
 | `?type=9818` | TYPO3 EXT:news |
+| `?format=feed&type=rss`, `.feed?type=rss` | Joomla |
 
 Candidates are deduplicated before probing and probed concurrently (at most 8
 in flight). Successful feeds are sorted back into candidate order and

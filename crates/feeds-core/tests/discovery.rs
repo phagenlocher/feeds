@@ -510,6 +510,67 @@ async fn discovers_typo3_news_feed_by_page_type() {
 }
 
 #[tokio::test]
+async fn discovers_joomla_feed_query_variants() {
+    let server = MockServer::start();
+    let root_feed = server.mock(|when, then| {
+        when.method(GET)
+            .path("/")
+            .query_param("format", "feed")
+            .query_param("type", "rss");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Root</title></channel></rss>");
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/").query_param_missing("format");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/?format=feed&type=rss"),
+            title: "Root".to_string(),
+        }]
+    );
+    root_feed.assert();
+
+    let page_server = MockServer::start();
+    let page_feed = page_server.mock(|when, then| {
+        when.method(GET)
+            .path("/blog")
+            .query_param("format", "feed")
+            .query_param("type", "rss");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Page</title></channel></rss>");
+    });
+    page_server.mock(|when, then| {
+        when.method(GET).path("/blog").query_param_missing("format");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &page_server.url("/blog"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: page_server.url("/blog?format=feed&type=rss"),
+            title: "Page".to_string(),
+        }]
+    );
+    page_feed.assert();
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {
