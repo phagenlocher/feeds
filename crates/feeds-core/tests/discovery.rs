@@ -749,6 +749,35 @@ async fn discovers_hubspot_blog_feed() {
 }
 
 #[tokio::test]
+async fn discovers_weebly_feed() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/1/feed");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Weebly</title></channel></rss>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/1/feed"),
+            title: "Weebly".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {

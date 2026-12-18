@@ -210,6 +210,7 @@ root and the current page's parent directory:
 | `/blogs/news.atom`, `/collections/all.atom` | Shopify |
 | `/feeds/posts/default` | Blogger |
 | `/?format=feed&type=rss`, `/index.php?format=feed&type=rss` | Joomla |
+| `/1/feed` | Weebly |
 
 Defined as `discovery::common_paths::PAGE_FEED_PATHS`, appended to the current
 page URL:

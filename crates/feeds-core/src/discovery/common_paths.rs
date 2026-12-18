@@ -41,6 +41,7 @@ pub const FEED_PATHS: &[&str] = &[
     "/feeds/posts/default",
     "/?format=feed&type=rss",
     "/index.php?format=feed&type=rss",
+    "/1/feed",
 ];
 
 /// Feed path suffixes probed relative to the current page URL.
