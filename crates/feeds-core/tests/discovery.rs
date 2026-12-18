@@ -423,6 +423,35 @@ async fn probes_common_paths_when_advertised_feeds_are_invalid() {
 }
 
 #[tokio::test]
+async fn probes_page_relative_feed_paths() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/category/news/");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/category/news/feed/");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>News</title></channel></rss>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/category/news/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/category/news/feed/"),
+            title: "News".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
 async fn reports_network_error_instead_of_no_feeds() {
     let server = MockServer::start();
     server.mock(|when, then| {

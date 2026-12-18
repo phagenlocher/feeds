@@ -124,12 +124,15 @@ label
 **Given** the response is HTML and did not yield a valid feed through the
 previous stages, or an advertised candidate failed validation
 **When** `discovery::common_paths::probe_common_paths` runs
-**Then** well-known feed paths are probed relative to the domain root and the
-current page's parent directory
-**And** each candidate is validated via `parse::feed_title`
+**Then** well-known feed paths are probed relative to the domain root, the
+current page's parent directory and the current page URL
+**And** each candidate is validated via `parse::parse_bytes`, using the final
+feed URL as its title when the feed has none
 **And** fallback feeds replace a failed advertised candidate in the result
 order
-**And** duplicate final feed URLs are returned only once
+**And** duplicate candidate and final feed URLs are returned only once
+**And** candidates are probed concurrently with bounded concurrency while the
+result order remains deterministic
 
 ### Feed validation
 
@@ -184,7 +187,8 @@ feeds are returned to the UI; advertised labels are retained.
 
 ### Well-known paths
 
-Defined as `discovery::common_paths::FEED_PATHS`:
+Defined as `discovery::common_paths::FEED_PATHS`, probed relative to the domain
+root and the current page's parent directory:
 
 | Path | Primary target |
 |------|---------------|
@@ -199,6 +203,20 @@ Defined as `discovery::common_paths::FEED_PATHS`:
 | `/rss`, `/rss/`, `/rss.xml` | Tumblr, Ghost, generic RSS |
 | `/blog?format=rss` | Squarespace |
 | `/feeds/posts/default` | Blogger |
+
+Defined as `discovery::common_paths::PAGE_FEED_PATHS`, appended to the current
+page URL:
+
+| Path | Primary target |
+|------|---------------|
+| `feed/` | WordPress archive feeds, generic page feeds |
+| `feed.xml` | Page-scoped feeds (e.g. TYPO3) |
+| `rss`, `rss/`, `rss.xml` | Ghost-like page feeds, generic RSS |
+| `atom.xml` | Generic Atom |
+
+Candidates are deduplicated before probing and probed concurrently (at most 8
+in flight). Successful feeds are sorted back into candidate order and
+deduplicated by final URL.
 
 ### Platform URL patterns
 
