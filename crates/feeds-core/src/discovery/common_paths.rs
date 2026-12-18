@@ -12,56 +12,83 @@ use crate::parse;
 
 /// Well-known feed paths probed relative to the site root and parent directory.
 pub const FEED_PATHS: &[&str] = &[
+    // WordPress core formats
     "/feed/",
     "/feed",
     "/feed/atom/",
     "/feed/rdf/",
     "/feed/rss/",
     "/feed/rss2/",
+    // WordPress with plain permalinks
     "/?feed=rss2",
     "/?feed=atom",
+    // Legacy WordPress feed endpoints
     "/wp-rss2.php",
     "/wp-atom.php",
     "/wp-rdf.php",
     "/wp-rss.php",
+    // WordPress podcast plugins (PowerPress, Seriously Simple Podcasting)
     "/feed/podcast/",
+    // Eleventy and static-site generator variants
     "/feed/feed.xml",
     "/feed.rss",
     "/feed.atom",
+    // Jekyll (jekyll-feed) and static-site generators
     "/feed.xml",
+    // JSON Feed
     "/feed.json",
+    // Hugo default feed
     "/index.xml",
+    // Static-site generator variants
     "/index.rss",
     "/index.atom",
+    // Generic Atom feeds
     "/atom.xml",
     "/atom",
+    // Tumblr and Ghost
     "/rss",
     "/rss/",
+    // Drupal front page and generic RSS
     "/rss.xml",
+    // The Verge-style publisher feeds
     "/rss/index.xml",
+    // Squarespace
     "/blog?format=rss",
+    // Wix
     "/blog-feed.xml",
+    // HubSpot blogs
     "/blog/rss.xml",
+    // Shopify blog and product collection
     "/blogs/news.atom",
     "/collections/all.atom",
+    // Blogger
     "/feeds/posts/default",
+    // Joomla
     "/?format=feed&type=rss",
     "/index.php?format=feed&type=rss",
+    // Weebly
     "/1/feed",
 ];
 
 /// Feed path suffixes probed relative to the current page URL.
 pub const PAGE_FEED_PATHS: &[&str] = &[
+    // WordPress archive feeds and Drupal Views
     "feed",
     "feed/",
+    // TYPO3 EXT:news clean URLs and generic static page feeds
     "feed.xml",
+    // Ghost archives, Webflow collections and generic page RSS
     "rss",
     "rss/",
     "rss.xml",
+    // Generic Atom page feeds
     "atom.xml",
+    // TYPO3 EXT:news default page type
     "?type=9818",
+    // Joomla
     "?format=feed&type=rss",
     ".feed?type=rss",
+    // Squarespace
     "?format=rss",
 ];
 
@@ -131,6 +158,7 @@ impl CandidateList {
     }
 }
 
+/// Derive Shopify's `/blogs/<handle>.atom` feed from a blog page URL.
 fn shopify_blog_candidate(page: &Url) -> Option<Url> {
     let mut segments = page.path_segments()?;
     if segments.next() != Some("blogs") {
