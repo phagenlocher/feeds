@@ -633,6 +633,64 @@ async fn discovers_squarespace_page_feed() {
 }
 
 #[tokio::test]
+async fn discovers_shopify_news_feed() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/blogs/news.atom");
+        then.status(200)
+            .header("content-type", "application/atom+xml")
+            .body("<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>News</title></feed>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/blogs/news.atom"),
+            title: "News".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
+async fn discovers_shopify_blog_feed_from_blog_page() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/blogs/journal/post");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/blogs/journal.atom");
+        then.status(200)
+            .header("content-type", "application/atom+xml")
+            .body("<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Journal</title></feed>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/blogs/journal/post"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/blogs/journal.atom"),
+            title: "Journal".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {

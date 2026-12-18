@@ -35,6 +35,8 @@ pub const FEED_PATHS: &[&str] = &[
     "/rss.xml",
     "/blog?format=rss",
     "/blog-feed.xml",
+    "/blogs/news.atom",
+    "/collections/all.atom",
     "/feeds/posts/default",
     "/?format=feed&type=rss",
     "/index.php?format=feed&type=rss",
@@ -89,8 +91,26 @@ pub fn probe_candidates(url: &str) -> Vec<String> {
     for suffix in PAGE_FEED_PATHS {
         push_candidate(&mut candidates, &mut seen, page_candidate(&parsed, suffix));
     }
+    if let Some(candidate) = shopify_blog_candidate(&parsed) {
+        push_candidate(&mut candidates, &mut seen, candidate);
+    }
 
     candidates
+}
+
+fn shopify_blog_candidate(page: &Url) -> Option<Url> {
+    let mut segments = page.path_segments()?;
+    if segments.next() != Some("blogs") {
+        return None;
+    }
+    let handle = segments.next()?;
+    if handle.is_empty() {
+        return None;
+    }
+    let mut url = page.clone();
+    url.set_path(&format!("/blogs/{handle}.atom"));
+    url.set_query(None);
+    Some(url)
 }
 
 fn push_candidate(candidates: &mut Vec<String>, seen: &mut HashSet<String>, url: Url) {
@@ -220,6 +240,12 @@ mod tests {
     fn builds_extension_style_candidates() {
         let candidates = probe_candidates("https://example.com/blog/");
         assert!(candidates.contains(&"https://example.com/blog.feed?type=rss".to_string()));
+    }
+
+    #[test]
+    fn derives_shopify_blog_candidates() {
+        let candidates = probe_candidates("https://example.com/blogs/journal/post");
+        assert!(candidates.contains(&"https://example.com/blogs/journal.atom".to_string()));
     }
 
     #[test]

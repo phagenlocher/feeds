@@ -206,6 +206,7 @@ root and the current page's parent directory:
 | `/rss`, `/rss/`, `/rss.xml` | Tumblr, Ghost, generic RSS |
 | `/blog?format=rss` | Squarespace |
 | `/blog-feed.xml` | Wix |
+| `/blogs/news.atom`, `/collections/all.atom` | Shopify |
 | `/feeds/posts/default` | Blogger |
 | `/?format=feed&type=rss`, `/index.php?format=feed&type=rss` | Joomla |
 
@@ -221,6 +222,9 @@ page URL:
 | `?type=9818` | TYPO3 EXT:news |
 | `?format=feed&type=rss`, `.feed?type=rss` | Joomla |
 | `?format=rss` | Squarespace |
+
+When the page URL is under `/blogs/<handle>`, `/blogs/<handle>.atom` is also
+probed (Shopify).
 
 Candidates are deduplicated before probing and probed concurrently (at most 8
 in flight). Successful feeds are sorted back into candidate order and
