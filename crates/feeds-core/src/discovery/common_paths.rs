@@ -51,6 +51,7 @@ pub const PAGE_FEED_PATHS: &[&str] = &[
     "?type=9818",
     "?format=feed&type=rss",
     ".feed?type=rss",
+    "?format=rss",
 ];
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);

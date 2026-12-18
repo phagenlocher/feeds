@@ -600,6 +600,39 @@ async fn discovers_wix_blog_feed() {
 }
 
 #[tokio::test]
+async fn discovers_squarespace_page_feed() {
+    let server = MockServer::start();
+    let feed = server.mock(|when, then| {
+        when.method(GET)
+            .path("/journal")
+            .query_param("format", "rss");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Journal</title></channel></rss>");
+    });
+    server.mock(|when, then| {
+        when.method(GET)
+            .path("/journal")
+            .query_param_missing("format");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/journal"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/journal?format=rss"),
+            title: "Journal".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {

@@ -220,6 +220,7 @@ page URL:
 | `atom.xml` | Generic Atom |
 | `?type=9818` | TYPO3 EXT:news |
 | `?format=feed&type=rss`, `.feed?type=rss` | Joomla |
+| `?format=rss` | Squarespace |
 
 Candidates are deduplicated before probing and probed concurrently (at most 8
 in flight). Successful feeds are sorted back into candidate order and
