@@ -217,7 +217,7 @@ page URL:
 |------|---------------|
 | `feed/` | WordPress archive feeds, generic page feeds |
 | `feed.xml` | Page-scoped feeds (e.g. TYPO3) |
-| `rss`, `rss/`, `rss.xml` | Ghost-like page feeds, generic RSS |
+| `rss`, `rss/`, `rss.xml` | Ghost-like page feeds, Webflow collection feeds, generic RSS |
 | `atom.xml` | Generic Atom |
 | `?type=9818` | TYPO3 EXT:news |
 | `?format=feed&type=rss`, `.feed?type=rss` | Joomla |

@@ -691,6 +691,35 @@ async fn discovers_shopify_blog_feed_from_blog_page() {
 }
 
 #[tokio::test]
+async fn discovers_webflow_collection_feed() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/portfolio");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/portfolio/rss");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Portfolio</title></channel></rss>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/portfolio"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/portfolio/rss"),
+            title: "Portfolio".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {
