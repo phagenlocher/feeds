@@ -778,6 +778,45 @@ async fn discovers_weebly_feed() {
 }
 
 #[tokio::test]
+async fn discovers_static_generator_feed_variants() {
+    for path in [
+        "/feed/feed.xml",
+        "/feed.rss",
+        "/feed.atom",
+        "/index.rss",
+        "/index.atom",
+        "/rss/index.xml",
+    ] {
+        let server = MockServer::start();
+        server.mock(|when, then| {
+            when.method(GET).path("/");
+            then.status(200)
+                .header("content-type", "text/html")
+                .body("<html><head></head><body></body></html>");
+        });
+        let feed = server.mock(|when, then| {
+            when.method(GET).path(path);
+            then.status(200)
+                .header("content-type", "application/rss+xml")
+                .body("<rss version=\"2.0\"><channel><title>Static</title></channel></rss>");
+        });
+
+        let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+            .await
+            .unwrap();
+        assert_eq!(
+            feeds,
+            vec![feeds_core::DiscoveredFeed {
+                url: server.url(path),
+                title: "Static".to_string(),
+            }],
+            "path {path}"
+        );
+        feed.assert();
+    }
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {

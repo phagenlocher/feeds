@@ -201,9 +201,12 @@ root and the current page's parent directory:
 | `/feed/podcast/` | WordPress podcast plugins |
 | `/feed.xml` | Static-site generators (Hugo, Jekyll) |
 | `/feed.json` | JSON Feed |
+| `/feed/feed.xml`, `/feed.rss`, `/feed.atom` | Static-site generator variants |
 | `/index.xml` | Hugo, Jekyll |
+| `/index.rss`, `/index.atom` | Static-site generator variants |
 | `/atom.xml`, `/atom` | Atom feeds |
 | `/rss`, `/rss/`, `/rss.xml` | Tumblr, Ghost, generic RSS |
+| `/rss/index.xml` | Static-site generator variants |
 | `/blog?format=rss` | Squarespace |
 | `/blog-feed.xml` | Wix |
 | `/blog/rss.xml` | HubSpot blogs |
