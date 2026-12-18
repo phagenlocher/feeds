@@ -74,12 +74,11 @@ pub fn probe_candidates(url: &str) -> Vec<String> {
         return Vec::new();
     };
 
-    let mut candidates = Vec::new();
-    let mut seen = HashSet::new();
+    let mut candidates = CandidateList::new();
 
     let origin = parsed.origin().ascii_serialization();
     let Ok(root) = Url::parse(&origin) else {
-        return candidates;
+        return candidates.into_urls();
     };
 
     let mut prefixes = vec![root.clone()];
@@ -94,17 +93,42 @@ pub fn probe_candidates(url: &str) -> Vec<String> {
 
     for prefix in &prefixes {
         for path in FEED_PATHS {
-            push_candidate(&mut candidates, &mut seen, prefix_candidate(prefix, path));
+            candidates.push(prefix_candidate(prefix, path));
         }
     }
     for suffix in PAGE_FEED_PATHS {
-        push_candidate(&mut candidates, &mut seen, page_candidate(&parsed, suffix));
+        candidates.push(page_candidate(&parsed, suffix));
     }
     if let Some(candidate) = shopify_blog_candidate(&parsed) {
-        push_candidate(&mut candidates, &mut seen, candidate);
+        candidates.push(candidate);
     }
 
-    candidates
+    candidates.into_urls()
+}
+
+struct CandidateList {
+    urls: Vec<String>,
+    seen: HashSet<String>,
+}
+
+impl CandidateList {
+    fn new() -> Self {
+        Self {
+            urls: Vec::new(),
+            seen: HashSet::new(),
+        }
+    }
+
+    fn push(&mut self, url: Url) {
+        let url = url.to_string();
+        if self.seen.insert(url.clone()) {
+            self.urls.push(url);
+        }
+    }
+
+    fn into_urls(self) -> Vec<String> {
+        self.urls
+    }
 }
 
 fn shopify_blog_candidate(page: &Url) -> Option<Url> {
@@ -120,13 +144,6 @@ fn shopify_blog_candidate(page: &Url) -> Option<Url> {
     url.set_path(&format!("/blogs/{handle}.atom"));
     url.set_query(None);
     Some(url)
-}
-
-fn push_candidate(candidates: &mut Vec<String>, seen: &mut HashSet<String>, url: Url) {
-    let url = url.to_string();
-    if seen.insert(url.clone()) {
-        candidates.push(url);
-    }
 }
 
 fn prefix_candidate(base: &Url, path: &str) -> Url {
