@@ -817,6 +817,61 @@ async fn discovers_static_generator_feed_variants() {
 }
 
 #[tokio::test]
+async fn discovers_drupal_root_and_page_feeds() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+    let root_feed = server.mock(|when, then| {
+        when.method(GET).path("/rss.xml");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>Front</title></channel></rss>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/rss.xml"),
+            title: "Front".to_string(),
+        }]
+    );
+    root_feed.assert();
+
+    let page_server = MockServer::start();
+    page_server.mock(|when, then| {
+        when.method(GET).path("/news");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+    let page_feed = page_server.mock(|when, then| {
+        when.method(GET).path("/news/feed");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>News view</title></channel></rss>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &page_server.url("/news"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: page_server.url("/news/feed"),
+            title: "News view".to_string(),
+        }]
+    );
+    page_feed.assert();
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {

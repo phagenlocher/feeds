@@ -205,7 +205,7 @@ root and the current page's parent directory:
 | `/index.xml` | Hugo, Jekyll |
 | `/index.rss`, `/index.atom` | Static-site generator variants |
 | `/atom.xml`, `/atom` | Atom feeds |
-| `/rss`, `/rss/`, `/rss.xml` | Tumblr, Ghost, generic RSS |
+| `/rss`, `/rss/`, `/rss.xml` | Tumblr, Ghost, Drupal, generic RSS |
 | `/rss/index.xml` | Static-site generator variants |
 | `/blog?format=rss` | Squarespace |
 | `/blog-feed.xml` | Wix |
@@ -220,7 +220,7 @@ page URL:
 
 | Path | Primary target |
 |------|---------------|
-| `feed/` | WordPress archive feeds, generic page feeds |
+| `feed`, `feed/` | WordPress archive feeds, Drupal views, generic page feeds |
 | `feed.xml` | Page-scoped feeds (e.g. TYPO3) |
 | `rss`, `rss/`, `rss.xml` | Ghost-like page feeds, Webflow collection feeds, generic RSS |
 | `atom.xml` | Generic Atom |

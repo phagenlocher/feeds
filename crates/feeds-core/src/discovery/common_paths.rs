@@ -52,6 +52,7 @@ pub const FEED_PATHS: &[&str] = &[
 
 /// Feed path suffixes probed relative to the current page URL.
 pub const PAGE_FEED_PATHS: &[&str] = &[
+    "feed",
     "feed/",
     "feed.xml",
     "rss",
