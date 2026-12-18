@@ -205,6 +205,7 @@ root and the current page's parent directory:
 | `/atom.xml`, `/atom` | Atom feeds |
 | `/rss`, `/rss/`, `/rss.xml` | Tumblr, Ghost, generic RSS |
 | `/blog?format=rss` | Squarespace |
+| `/blog-feed.xml` | Wix |
 | `/feeds/posts/default` | Blogger |
 | `/?format=feed&type=rss`, `/index.php?format=feed&type=rss` | Joomla |
 
