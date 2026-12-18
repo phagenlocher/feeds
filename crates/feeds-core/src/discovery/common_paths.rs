@@ -38,7 +38,15 @@ pub const FEED_PATHS: &[&str] = &[
 ];
 
 /// Feed path suffixes probed relative to the current page URL.
-pub const PAGE_FEED_PATHS: &[&str] = &["feed/", "feed.xml", "rss", "rss/", "rss.xml", "atom.xml"];
+pub const PAGE_FEED_PATHS: &[&str] = &[
+    "feed/",
+    "feed.xml",
+    "rss",
+    "rss/",
+    "rss.xml",
+    "atom.xml",
+    "?type=9818",
+];
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const PROBE_CONCURRENCY: usize = 8;

@@ -481,6 +481,35 @@ async fn discovers_wordpress_podcast_feed() {
 }
 
 #[tokio::test]
+async fn discovers_typo3_news_feed_by_page_type() {
+    let server = MockServer::start();
+    let feed = server.mock(|when, then| {
+        when.method(GET).path("/news").query_param("type", "9818");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body("<rss version=\"2.0\"><channel><title>News</title></channel></rss>");
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/news").query_param_missing("type");
+        then.status(200)
+            .header("content-type", "text/html")
+            .body("<html><head></head><body></body></html>");
+    });
+
+    let feeds = discovery::discover_feeds(&client(), &server.url("/news"))
+        .await
+        .unwrap();
+    assert_eq!(
+        feeds,
+        vec![feeds_core::DiscoveredFeed {
+            url: server.url("/news?type=9818"),
+            title: "News".to_string(),
+        }]
+    );
+    feed.assert();
+}
+
+#[tokio::test]
 async fn probes_page_relative_feed_paths() {
     let server = MockServer::start();
     server.mock(|when, then| {

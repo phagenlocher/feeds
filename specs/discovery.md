@@ -216,6 +216,7 @@ page URL:
 | `feed.xml` | Page-scoped feeds (e.g. TYPO3) |
 | `rss`, `rss/`, `rss.xml` | Ghost-like page feeds, generic RSS |
 | `atom.xml` | Generic Atom |
+| `?type=9818` | TYPO3 EXT:news |
 
 Candidates are deduplicated before probing and probed concurrently (at most 8
 in flight). Successful feeds are sorted back into candidate order and
