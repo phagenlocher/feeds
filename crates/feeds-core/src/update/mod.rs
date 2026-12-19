@@ -66,6 +66,8 @@ pub struct UpdateReport {
     pub new_entries: usize,
     /// Number of feeds that gained at least one new entry.
     pub feeds_with_new_entries: usize,
+    /// Number of feeds skipped because of a rate-limit cooldown.
+    pub deferred: usize,
     /// Number of feeds that failed to update.
     pub failed: usize,
     /// Details of every failed feed, including title and reason.
@@ -79,7 +81,6 @@ pub async fn update_feed(
     url: &str,
     timeout: settings::FetchTimeout,
 ) -> Result<UpdateOutcome> {
-    tracing::info!("updating feed {url}");
     match update_feed_inner(store, client, url, timeout).await {
         Ok(outcome) => Ok(outcome),
         Err(e) => {
@@ -102,6 +103,15 @@ async fn update_feed_inner(
     if !state.updates_enabled {
         return Ok(noop_outcome(url, None, store));
     }
+    let now = Utc::now();
+    if let Some(until) = state.retry_after.filter(|until| now < *until) {
+        tracing::warn!("skipping feed {url}: rate limited until {until}");
+        return Ok(UpdateOutcome {
+            deferred_until: Some(until),
+            ..noop_outcome(url, None, store)
+        });
+    }
+    tracing::info!("updating feed {url}");
 
     let caching = CachingInfo::from_json(state.caching_info.as_deref());
     let resp =
@@ -119,10 +129,19 @@ async fn update_feed_inner(
         return Ok(noop_outcome(url, None, store));
     }
 
+    let status = resp.status();
+    let rate_limit = (status == reqwest::StatusCode::TOO_MANY_REQUESTS).then(|| {
+        let now = Utc::now();
+        (now, http::retry_after_until(resp.headers(), now))
+    });
     let resp = match resp.error_for_status() {
         Ok(resp) => resp,
         Err(e) => {
-            store.record_update_error(url, &e.to_string())?;
+            if let Some((now, retry_after)) = rate_limit {
+                store.record_rate_limit(url, &e.to_string(), now, retry_after)?;
+            } else {
+                store.record_update_error(url, &e.to_string())?;
+            }
             return Err(Error::Http(e));
         }
     };
@@ -160,6 +179,7 @@ fn noop_outcome(url: &str, title: Option<String>, store: &Store) -> UpdateOutcom
         new_entries: 0,
         total_entries: usize::try_from(store.entry_count(url).unwrap_or(0).max(0))
             .unwrap_or_default(),
+        deferred_until: None,
     }
 }
 
@@ -216,6 +236,9 @@ where
     let mut report = UpdateReport::default();
     for (url, result) in results {
         match result {
+            Ok(outcome) if outcome.deferred_until.is_some() => {
+                report.deferred += 1;
+            }
             Ok(outcome) => {
                 report.updated += 1;
                 report.new_entries += outcome.new_entries;

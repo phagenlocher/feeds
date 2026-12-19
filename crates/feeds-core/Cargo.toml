@@ -28,6 +28,7 @@ directories.workspace = true
 tokio.workspace = true
 futures.workspace = true
 chrono.workspace = true
+httpdate.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

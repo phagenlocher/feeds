@@ -155,6 +155,32 @@ HTTP status, or parsing fails
 **And** it is logged with the feed URL
 (`tracing::warn!("feed update failed for {url}: …")`)
 
+**Scenario: the server answers 429 Too Many Requests**
+**Given** a feed request returns `429 Too Many Requests`
+**When** the response is handled
+**Then** the error is recorded
+**And** a valid `Retry-After` header, as delay seconds or an HTTP date, sets
+the cooldown deadline exactly, whether shorter or longer than six hours
+**And** six hours after the response is used only when `Retry-After` is
+missing, malformed, past or unrepresentable
+**And** an existing later cooldown is preserved, while another 429 can extend
+the cooldown
+**And** changing the update interval does not shorten the cooldown
+**And** the response is not retried by `backon`
+
+**Scenario: a feed is in a rate-limit cooldown**
+**Given** the feed's cooldown ends in the future
+**When** an automatic update, manual bulk update or single-feed update runs
+**Then** the feed is not fetched
+**And** a manual single-feed outcome reports when it can be retried
+**And** a bulk update counts it as deferred rather than updated or failed
+
+**Scenario: a rate-limit cooldown ends**
+**Given** the cooldown time has passed
+**When** the feed is otherwise eligible for a scheduled update
+**Then** it may be fetched again
+**And** a successful update or `304 Not Modified` response clears the cooldown
+
 ### Updating all feeds
 
 **Scenario: all eligible feeds are updated**
@@ -409,7 +435,8 @@ CREATE TABLE feeds (
     url TEXT PRIMARY KEY NOT NULL, title TEXT, link TEXT, updated TEXT,
     user_title TEXT, caching_info TEXT, update_after TEXT, last_retrieved TEXT,
     last_updated TEXT, added TEXT NOT NULL, last_exception TEXT,
-    stale INTEGER NOT NULL DEFAULT 0, updates_enabled INTEGER NOT NULL DEFAULT 1
+    stale INTEGER NOT NULL DEFAULT 0, updates_enabled INTEGER NOT NULL DEFAULT 1,
+    rate_limited_until TEXT
 );
 CREATE TABLE entries (
     id TEXT NOT NULL, feed TEXT NOT NULL REFERENCES feeds(url) ON DELETE CASCADE,
@@ -425,7 +452,9 @@ CREATE TABLE app_settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
 CREATE TABLE tag_colors (tag TEXT PRIMARY KEY NOT NULL, color TEXT NOT NULL);
 ```
 
-Timestamps are stored as RFC 3339.
+Timestamps are stored as RFC 3339. Schema migrations are versioned with
+`PRAGMA user_version`. Version 2 adds `feeds.rate_limited_until` with
+`ALTER TABLE` when an older database is opened.
 
 The schema is created with `CREATE TABLE IF NOT EXISTS`, so opening an older
 database adds the missing tables. `Store::SCHEMA_VERSION` is written to the

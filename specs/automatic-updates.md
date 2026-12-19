@@ -82,6 +82,14 @@ ago
 **When** the main window mounts
 **Then** no update is triggered and no status message is shown
 
+**Scenario: a feed is rate-limited during an automatic update**
+**Given** a feed answers `429 Too Many Requests` during a startup or periodic
+update
+**When** later automatic checks run
+**Then** that feed is skipped until the cooldown from `Retry-After`, falling
+back to six hours when the header is unusable
+**And** other due feeds continue to update normally
+
 **Scenario: feeds are updated on a periodic check**
 
 **Given** the app is running

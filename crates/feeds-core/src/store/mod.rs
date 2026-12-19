@@ -13,7 +13,11 @@ use crate::models::{Entry, Feed, FeedNode, ParsedFeed, newest_entry_date};
 use crate::settings;
 
 /// Current on-disk schema version.
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
+
+/// Fallback cooldown for a `429 Too Many Requests` without a usable
+/// `Retry-After` header.
+const RATE_LIMIT_COOLDOWN_HOURS: i64 = 6;
 
 /// Read a setting from an open connection.
 fn stored_setting(conn: &Connection, key: &str) -> Result<Option<String>> {
@@ -121,6 +125,23 @@ CREATE TABLE IF NOT EXISTS tag_colors (
 );
 ";
 
+fn migrate_to_v2(conn: &Connection) -> Result<()> {
+    conn.execute_batch("ALTER TABLE feeds ADD COLUMN rate_limited_until TEXT")?;
+    Ok(())
+}
+
+fn migrate(conn: &mut Connection) -> Result<()> {
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version < 2 {
+        let tx = conn.transaction()?;
+        migrate_to_v2(&tx)?;
+        tx.pragma_update(None, "user_version", 2)?;
+        tx.commit()?;
+        tracing::info!("migrated feeds database from schema v{version} to v{SCHEMA_VERSION}");
+    }
+    Ok(())
+}
+
 /// Filter for [`Store::get_feeds`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TagFilter {
@@ -145,6 +166,8 @@ pub struct FeedUpdateState {
     pub stale: bool,
     /// When the feed becomes eligible for a scheduled update.
     pub update_after: Option<DateTime<Utc>>,
+    /// When a rate-limit cooldown ends and updates may resume.
+    pub retry_after: Option<DateTime<Utc>>,
 }
 
 /// A handle to the feeds database.
@@ -170,10 +193,10 @@ impl Store {
         Self::from_connection(Connection::open_in_memory()?)
     }
 
-    fn from_connection(conn: Connection) -> Result<Self> {
+    fn from_connection(mut conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.execute_batch(DDL)?;
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        migrate(&mut conn)?;
         tracing::info!("opened feeds database (schema v{SCHEMA_VERSION})");
         Ok(Self {
             conn: Mutex::new(conn),
@@ -484,19 +507,33 @@ impl Store {
     }
 
     /// Return feeds eligible for update.
+    ///
+    /// Manual runs ignore the normal interval and are selected even during a
+    /// rate-limit cooldown so `update_feed` can report the deferral. Scheduled
+    /// runs skip feeds in a cooldown.
     pub fn feeds_to_update(&self, scheduled: bool, now: DateTime<Utc>) -> Result<Vec<String>> {
         let conn = self.lock();
         let mut stmt = conn.prepare(
-            "SELECT url, update_after FROM feeds WHERE updates_enabled = 1 ORDER BY url",
+            "SELECT url, update_after, rate_limited_until
+             FROM feeds
+             WHERE updates_enabled = 1
+             ORDER BY url",
         )?;
         let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
         })?;
         let mut urls = Vec::new();
         for row in rows {
-            let (url, update_after) = row?;
+            let (url, update_after, retry_after) = row?;
             if !scheduled {
                 urls.push(url);
+                continue;
+            }
+            if datetime::parse_opt(retry_after).is_some_and(|after| now < after) {
                 continue;
             }
             let eligible = match datetime::parse_opt(update_after) {
@@ -515,8 +552,10 @@ impl Store {
         let conn = self.lock();
         let row = conn
             .query_row(
-                "SELECT url, caching_info, updates_enabled, stale, update_after
-                 FROM feeds WHERE url = ?1",
+                "SELECT url, caching_info, updates_enabled, stale,
+                        update_after, rate_limited_until
+                 FROM feeds
+                 WHERE url = ?1",
                 params![url],
                 |r| {
                     Ok((
@@ -525,17 +564,19 @@ impl Store {
                         r.get::<_, i64>(2)?,
                         r.get::<_, i64>(3)?,
                         r.get::<_, Option<String>>(4)?,
+                        r.get::<_, Option<String>>(5)?,
                     ))
                 },
             )
             .optional()?;
         Ok(row.map(
-            |(url, caching_info, enabled, stale, after)| FeedUpdateState {
+            |(url, caching_info, enabled, stale, after, retry_after)| FeedUpdateState {
                 url,
                 caching_info,
                 updates_enabled: enabled != 0,
                 stale: stale != 0,
                 update_after: datetime::parse_opt(after),
+                retry_after: datetime::parse_opt(retry_after),
             },
         ))
     }
@@ -600,6 +641,7 @@ impl Store {
                  last_updated = ?6,
                  last_exception = NULL,
                  stale = 0,
+                 rate_limited_until = NULL,
                  update_after = ?7
              WHERE url = ?1",
             params![
@@ -627,6 +669,7 @@ impl Store {
             title: parsed.title.clone(),
             new_entries: usize::try_from((after - before).max(0)).unwrap_or_default(),
             total_entries: parsed.entries.len(),
+            deferred_until: None,
         })
     }
 
@@ -640,6 +683,41 @@ impl Store {
         Ok(())
     }
 
+    /// Record a `429 Too Many Requests` response. Use the server's
+    /// `Retry-After` deadline when available, otherwise defer for six hours.
+    /// An existing later cooldown is preserved.
+    pub fn record_rate_limit(
+        &self,
+        url: &str,
+        message: &str,
+        now: DateTime<Utc>,
+        server_retry_after: Option<DateTime<Utc>>,
+    ) -> Result<()> {
+        let now_s = datetime::format(&now);
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        let candidate = server_retry_after
+            .unwrap_or_else(|| now + chrono::Duration::hours(RATE_LIMIT_COOLDOWN_HOURS));
+        let existing = tx
+            .query_row(
+                "SELECT rate_limited_until FROM feeds WHERE url = ?1",
+                params![url],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten();
+        let retry_after =
+            datetime::parse_opt(existing).map_or(candidate, |existing| existing.max(candidate));
+        tx.execute(
+            "UPDATE feeds SET last_exception = ?2, last_retrieved = ?3,
+                 rate_limited_until = ?4
+             WHERE url = ?1",
+            params![url, message, now_s, datetime::format(&retry_after)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Handle a `304 Not Modified` response: push the next scheduled
     /// update forward and clear any previous error.
     pub fn apply_not_modified(&self, url: &str, now: DateTime<Utc>) -> Result<()> {
@@ -647,7 +725,8 @@ impl Store {
         let interval_minutes = stored_update_interval(&conn)?;
         let next = datetime::format(&settings::next_update_time(now, interval_minutes));
         conn.execute(
-            "UPDATE feeds SET last_retrieved = ?2, update_after = ?3, last_exception = NULL
+            "UPDATE feeds SET last_retrieved = ?2, update_after = ?3, last_exception = NULL,
+                 rate_limited_until = NULL
              WHERE url = ?1",
             params![url, datetime::format(&now), next],
         )?;
@@ -800,6 +879,8 @@ pub struct UpdateOutcome {
     pub new_entries: usize,
     /// Number of entries seen in the feed.
     pub total_entries: usize,
+    /// Set when the update was skipped because of a rate-limit cooldown.
+    pub deferred_until: Option<DateTime<Utc>>,
 }
 
 fn row_to_feed(row: &Row<'_>) -> rusqlite::Result<Feed> {

@@ -618,6 +618,106 @@ fn changing_the_interval_reschedules_existing_feeds() {
 }
 
 #[test]
+fn rate_limit_backoff_preserves_later_deadlines_and_ignores_interval_changes() {
+    let store = store();
+    let url = "https://limited.example/feed";
+    let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T10:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    store.add_feed(url, true).unwrap();
+
+    store.record_rate_limit(url, "limited", now, None).unwrap();
+    let deadline = now + chrono::Duration::hours(6);
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().retry_after,
+        Some(deadline)
+    );
+
+    store.set_update_interval(15).unwrap();
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().retry_after,
+        Some(deadline)
+    );
+
+    store
+        .record_rate_limit(url, "limited again", now + chrono::Duration::hours(2), None)
+        .unwrap();
+    let extended = deadline + chrono::Duration::hours(2);
+    store
+        .record_rate_limit(
+            url,
+            "limited once more",
+            now + chrono::Duration::hours(1),
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().retry_after,
+        Some(extended)
+    );
+}
+
+#[test]
+fn retry_after_overrides_the_six_hour_fallback() {
+    let store = store();
+    let url = "https://limited.example/feed";
+    let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T10:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let shorter = now + chrono::Duration::hours(1);
+    let longer = now + chrono::Duration::hours(8);
+    store.add_feed(url, true).unwrap();
+
+    store
+        .record_rate_limit(url, "limited", now, Some(shorter))
+        .unwrap();
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().retry_after,
+        Some(shorter)
+    );
+
+    store
+        .record_rate_limit(url, "limited", now, Some(longer))
+        .unwrap();
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().retry_after,
+        Some(longer)
+    );
+}
+
+#[test]
+fn successful_updates_and_not_modified_clear_rate_limit_backoff() {
+    let store = store();
+    let url = "https://limited.example/feed";
+    let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T10:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let parsed = feeds_core::ParsedFeed {
+        title: Some("Limited".into()),
+        link: None,
+        updated: None,
+        author: None,
+        version: "rss20".into(),
+        entries: Vec::new(),
+    };
+    store.add_feed(url, true).unwrap();
+
+    store.record_rate_limit(url, "limited", now, None).unwrap();
+    store.apply_update(url, &parsed, None, now).unwrap();
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().retry_after,
+        None
+    );
+
+    store.record_rate_limit(url, "limited", now, None).unwrap();
+    store.apply_not_modified(url, now).unwrap();
+    assert_eq!(
+        store.feed_update_state(url).unwrap().unwrap().retry_after,
+        None
+    );
+}
+
+#[test]
 fn application_settings_round_trip() {
     let store = store();
     assert_eq!(store.get_setting("font_size").unwrap(), None);
@@ -667,6 +767,51 @@ fn tag_colors_round_trip() {
     store.delete_tag_color("rust").unwrap();
     assert_eq!(store.get_tag_color("rust").unwrap(), None);
     assert_eq!(store.all_tag_colors().unwrap().len(), 1);
+}
+
+const V1_FEEDS_TABLE: &str = "CREATE TABLE feeds (
+    url TEXT PRIMARY KEY NOT NULL, title TEXT, link TEXT, updated TEXT,
+    user_title TEXT, caching_info TEXT, update_after TEXT, last_retrieved TEXT,
+    last_updated TEXT, added TEXT NOT NULL, last_exception TEXT,
+    stale INTEGER NOT NULL DEFAULT 0, updates_enabled INTEGER NOT NULL DEFAULT 1
+);";
+
+#[test]
+fn migration_adds_rate_limit_column_and_records_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("feeds.db");
+    {
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        conn.execute_batch(V1_FEEDS_TABLE).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO feeds (url, added) VALUES ('https://example.com/feed', '2026-01-01')",
+            [],
+        )
+        .unwrap();
+    }
+
+    let store = Store::open(&db_path).unwrap();
+    assert_eq!(store.feed_count().unwrap(), 1);
+    let state = store
+        .feed_update_state("https://example.com/feed")
+        .unwrap()
+        .unwrap();
+    assert_eq!(state.retry_after, None);
+    drop(store);
+
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, feeds_core::store::SCHEMA_VERSION);
+    let mut stmt = conn.prepare("PRAGMA table_info(feeds)").unwrap();
+    let columns: Vec<String> = stmt
+        .query_map([], |row| row.get(1))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(columns.iter().any(|column| column == "rate_limited_until"));
 }
 
 #[test]

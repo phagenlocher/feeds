@@ -916,7 +916,22 @@ impl AppRoot {
                     };
                     self.set_status(message, cx);
                 } else if report.updated > 0 {
-                    self.set_status("Feeds updated", cx);
+                    let message = if report.deferred > 0 {
+                        format!("Feeds updated; {} rate-limited", report.deferred)
+                    } else {
+                        "Feeds updated".to_string()
+                    };
+                    self.set_status(message, cx);
+                } else if report.deferred == 1 {
+                    self.set_status("Feed is rate-limited; try again later", cx);
+                } else if report.deferred > 1 {
+                    self.set_status(
+                        format!(
+                            "{} feeds are rate-limited; try again later",
+                            report.deferred
+                        ),
+                        cx,
+                    );
                 } else {
                     self.status.text.clear();
                 }
@@ -1292,6 +1307,9 @@ impl AppRoot {
             this.update(cx, |this, cx| {
                 this.status.busy = false;
                 match result {
+                    Ok(Ok(outcome)) if outcome.deferred_until.is_some() => {
+                        this.set_status("Feed is rate-limited; try again later", cx);
+                    }
                     Ok(Ok(_)) => {
                         this.set_status("Feed updated", cx);
                         this.load_tree(cx);

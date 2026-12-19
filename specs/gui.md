@@ -358,6 +358,16 @@ shown
 **And** a summary is shown when several feeds failed
 **And** the message clears after 4 seconds
 
+**Scenario: manual updates skip rate-limited feeds**
+**Given** one or more feeds are in a cooldown after `429 Too Many Requests`
+**When** the user triggers a bulk or single-feed update
+**Then** the cooldown feed is not fetched
+**And** a single-feed update reports `Feed is rate-limited; try again later`
+**And** a bulk update with no other work reports one or several rate-limited
+feeds and clears after 4 seconds
+**And** a bulk update that also updated feeds includes the number of
+rate-limited feeds in its result
+
 ### Desktop notifications
 
 **Scenario: a manual multi-feed update stores new entries**

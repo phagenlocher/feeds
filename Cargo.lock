@@ -2018,6 +2018,7 @@ dependencies = [
  "directories",
  "feed-rs",
  "futures",
+ "httpdate",
  "httpmock",
  "insta",
  "md5",

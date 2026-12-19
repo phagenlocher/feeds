@@ -133,6 +133,101 @@ async fn records_error_on_http_failure() {
     feeds.add_feed(&url).unwrap();
 
     assert!(feeds.update_feed(&url).await.is_err());
+    let state = feeds.store().feed_update_state(&url).unwrap().unwrap();
+    assert_eq!(state.retry_after, None);
+}
+
+#[tokio::test]
+async fn rate_limit_defers_feed_for_six_hours() {
+    let server = MockServer::start();
+    let limited = server.mock(|when, then| {
+        when.method(GET).path("/limited");
+        then.status(429);
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
+    let url = server.url("/limited");
+    feeds.add_feed(&url).unwrap();
+
+    let before = chrono::Utc::now();
+    assert!(feeds.update_feed(&url).await.is_err());
+    let after = chrono::Utc::now();
+    limited.assert_calls(1);
+
+    let retry_after = feeds
+        .store()
+        .feed_update_state(&url)
+        .unwrap()
+        .unwrap()
+        .retry_after
+        .unwrap();
+    assert!(retry_after >= before + chrono::Duration::hours(6));
+    assert!(retry_after <= after + chrono::Duration::hours(6));
+
+    let store = feeds.store();
+    let before_expiry = retry_after - chrono::Duration::seconds(1);
+    let no_feeds = Vec::<String>::new();
+    assert_eq!(
+        store.feeds_to_update(true, before_expiry).unwrap(),
+        no_feeds
+    );
+    assert_eq!(
+        store.feeds_to_update(false, before_expiry).unwrap(),
+        vec![url.clone()]
+    );
+    assert_eq!(
+        store.feeds_to_update(true, retry_after).unwrap(),
+        vec![url.clone()]
+    );
+
+    let deferred = feeds.update_feed(&url).await.unwrap();
+    assert_eq!(deferred.deferred_until, Some(retry_after));
+    let report = feeds.update_feeds(false).await.unwrap();
+    assert_eq!(report.deferred, 1);
+    assert_eq!(report.updated, 0);
+    assert_eq!(report.failed, 0);
+    limited.assert_calls(1);
+}
+
+#[tokio::test]
+async fn retry_after_header_sets_the_rate_limit_cooldown() {
+    let server = MockServer::start();
+    for (path, seconds) in [("/shorter", 60), ("/longer", 43_200)] {
+        server.mock(|when, then| {
+            when.method(GET).path(path);
+            then.status(429).header("retry-after", seconds.to_string());
+        });
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
+    let shorter = server.url("/shorter");
+    let longer = server.url("/longer");
+    feeds.add_feed(&shorter).unwrap();
+    feeds.add_feed(&longer).unwrap();
+
+    let before = chrono::Utc::now();
+    assert!(feeds.update_feed(&shorter).await.is_err());
+    assert!(feeds.update_feed(&longer).await.is_err());
+    let after = chrono::Utc::now();
+
+    let retry_after = |url: &str| {
+        feeds
+            .store()
+            .feed_update_state(url)
+            .unwrap()
+            .unwrap()
+            .retry_after
+            .unwrap()
+    };
+    let short_deadline = retry_after(&shorter);
+    assert!(short_deadline >= before + chrono::Duration::seconds(60));
+    assert!(short_deadline <= after + chrono::Duration::seconds(60));
+
+    let long_deadline = retry_after(&longer);
+    assert!(long_deadline >= before + chrono::Duration::hours(12));
+    assert!(long_deadline <= after + chrono::Duration::hours(12));
 }
 
 #[tokio::test]
