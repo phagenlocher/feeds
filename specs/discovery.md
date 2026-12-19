@@ -55,9 +55,19 @@ first
 
 **Scenario: a YouTube URL is added**
 **Given** a URL matching `/channel/UC*`, `/user/*`, `/c/*`, `/@HANDLE`,
-`/watch`, `/shorts/`, `/embed/` or `youtu.be/*`
-**Then** the handler resolves the corresponding channel, user or video feed
-using the patterns in the Reference section
+`/watch`, `/shorts/`, `/embed/`, `youtu.be/*` or `/playlist`
+**Then** the handler resolves the corresponding channel, user, video or
+playlist feed using the patterns in the Reference section
+
+**Scenario: a YouTube playlist URL is added**
+**Given** a URL matching `/playlist` with a `list` query parameter
+**When** discovery starts
+**Then** the handler constructs
+`https://www.youtube.com/feeds/videos.xml?playlist_id=PLAYLIST_ID` without
+fetching the playlist page
+**And** the candidate feed URL is validated with `discovery::utils::validate_feed`
+**And** a missing, empty or invalid playlist ID (characters outside
+`[A-Za-z0-9_-]`) yields no candidate
 
 Handlers avoid consent walls and unnecessary requests.
 
@@ -271,6 +281,7 @@ The Medium handler skips internal path prefixes (`tag`, `topic`, `search`,
 | YouTube (user URL) | `...?user=NAME` | ✅ (pre-handler) |
 | YouTube (handle) | `...?channel_id=UC...` via resolve_url API | ✅ (pre-handler) |
 | YouTube (video/Shorts/embed/youtu.be) | resolved via oEmbed | ✅ |
+| YouTube (playlist) | `https://www.youtube.com/feeds/videos.xml?playlist_id=PL...` | ✅ (pre-handler) |
 | Tumblr | `https://example.tumblr.com/rss` | token; path probing |
 | Bluesky / Mastodon | — | ❌ not implemented |
 
@@ -301,9 +312,12 @@ Given a URL:
 ├─ 3. Bluesky / Mastodon / Tumblr / Beehiiv?                ❌ no dedicated handlers
 │       Tumblr (/rss) and Beehiiv (/feed) may work via path probing
 ├─ 4. Reddit variants (comments, multi-sub, etc.)?          ❌ not implemented
-├─ 5. YouTube playlist feeds?                               ❌ not implemented
-└─ 6. No feed found → return []                              ✅ handled
+└─ 5. No feed found → return []                              ✅ handled
 ```
+
+A `/watch` URL with a `list` query parameter is still treated as a video URL
+and resolves to the channel feed; only `/playlist?list=...` URLs resolve to a
+playlist feed.
 
 ### Module layout
 

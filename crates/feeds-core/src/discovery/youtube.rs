@@ -2,8 +2,8 @@
 //!
 //! YouTube blocks automated page access with a consent wall, so we never
 //! fetch YouTube HTML. Instead we derive the feed URL from the URL pattern
-//! or via the `oEmbed` / `resolve_url` APIs, both of which work without
-//! consent.
+//! (channel, user, handle, video or playlist) or via the `oEmbed` /
+//! `resolve_url` APIs, both of which work without consent.
 
 use std::time::Duration;
 
@@ -17,7 +17,30 @@ use crate::models::DiscoveredFeed;
 const OEMBED_TIMEOUT: Duration = Duration::from_secs(5);
 const YOUTUBE_CLIENT_VERSION: &str = "2.20250101.00.00";
 
-/// Discover a YouTube channel feed from `url`.
+/// Map a YouTube playlist URL (`/playlist?list=...`) to its Atom feed URL.
+pub fn playlist_feed_url(url: &str) -> Option<String> {
+    let parsed = Url::parse(url).ok()?;
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    if !host.contains("youtube.com") {
+        return None;
+    }
+    if parsed.path().trim_end_matches('/') != "/playlist" {
+        return None;
+    }
+    let id = parsed.query_pairs().find(|(key, _)| key == "list")?.1;
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
+    Some(format!(
+        "https://www.youtube.com/feeds/videos.xml?playlist_id={id}"
+    ))
+}
+
+/// Discover a YouTube channel or playlist feed from `url`.
 pub async fn try_youtube(client: &Client, url: &str) -> Vec<DiscoveredFeed> {
     let Ok(parsed) = Url::parse(url) else {
         return Vec::new();
@@ -27,6 +50,11 @@ pub async fn try_youtube(client: &Client, url: &str) -> Vec<DiscoveredFeed> {
         return Vec::new();
     }
     let path = parsed.path().trim_end_matches('/');
+
+    if let Some(feed_url) = playlist_feed_url(url) {
+        tracing::info!("detected YouTube playlist feed: {feed_url}");
+        return validate_feed(client, &feed_url).await;
+    }
 
     // /channel/UC_ID
     if let Some(rest) = path.strip_prefix("/channel/") {
@@ -168,5 +196,65 @@ async fn feed_from_video_id(client: &Client, video_id: &str) -> Vec<DiscoveredFe
     match resolve_channel_id(client, author_url).await {
         Some(id) => channel_feed(client, &id).await,
         None => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_playlist_url_to_feed() {
+        assert_eq!(
+            playlist_feed_url(
+                "https://www.youtube.com/playlist?list=PLq8qRj0fBXjvDwfWJ9ffDXyOapDfYJZn-"
+            )
+            .as_deref(),
+            Some(
+                "https://www.youtube.com/feeds/videos.xml?playlist_id=PLq8qRj0fBXjvDwfWJ9ffDXyOapDfYJZn-"
+            )
+        );
+    }
+
+    #[test]
+    fn ignores_extra_query_params_and_trailing_slash() {
+        for url in [
+            "https://youtube.com/playlist/?list=PLabc123&si=xyz",
+            "http://m.youtube.com/playlist?list=PLabc123&si=xyz",
+        ] {
+            assert_eq!(
+                playlist_feed_url(url).as_deref(),
+                Some("https://www.youtube.com/feeds/videos.xml?playlist_id=PLabc123")
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_missing_or_invalid_playlist_id() {
+        for url in [
+            "https://www.youtube.com/playlist",
+            "https://www.youtube.com/playlist?list=",
+            "https://www.youtube.com/playlist?list=../foo",
+            "https://www.youtube.com/playlist?list=PL%20abc",
+        ] {
+            assert!(
+                playlist_feed_url(url).is_none(),
+                "expected no feed for {url}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_non_playlist_paths_and_hosts() {
+        for url in [
+            "https://www.youtube.com/watch?v=abc&list=PLabc123",
+            "https://www.youtube.com/channel/UC1t9VFj-O6YUDPQxaVg-NkQ",
+            "https://example.com/playlist?list=PLabc123",
+        ] {
+            assert!(
+                playlist_feed_url(url).is_none(),
+                "expected no feed for {url}"
+            );
+        }
     }
 }
