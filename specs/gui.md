@@ -358,6 +358,26 @@ shown
 **And** a summary is shown when several feeds failed
 **And** the message clears after 4 seconds
 
+### Desktop notifications
+
+**Scenario: a manual multi-feed update stores new entries**
+**Given** the user triggers a multi-feed update
+**When** it finishes with new entries in at least one feed
+**Then** a desktop notification shows `X new entries in Y feeds`
+**And** singular nouns are used when `X` or `Y` is 1
+**And** entries and feeds are counted as in
+[`automatic-updates.md`](automatic-updates.md)
+
+**Scenario: a manual multi-feed update stores nothing new**
+**Given** the user triggers a multi-feed update
+**When** no entries are inserted
+**Then** no desktop notification is shown
+
+**Scenario: a single feed is updated**
+**Given** the user triggers an update for one feed
+**When** the update finishes with new entries
+**Then** no desktop notification is shown
+
 ### Theme
 
 **Scenario: the stored appearance is applied on startup**
@@ -451,6 +471,13 @@ fixed-size icon. They follow the platform button layout and supported window
 controls, and round their hover backgrounds with `window_corner_radii`.
 `gpui_kit::open_window` mounts the dialog, sheet and notification layers above
 the application view.
+
+Desktop notifications for completed bulk updates are sent with `notify-rust`
+from a background task after the terminal `UpdateEvent`. The in-window
+notification layer is separate. The message is built by
+`model::notifications::new_entries_message` from `UpdateReport.new_entries`
+and `UpdateReport.feeds_with_new_entries`; notification delivery failures are
+logged as warnings and do not alter the status bar.
 
 Spacing is compact and rem-based so it scales with zoom. `AppRoot` and each
 dialog set `line_height(relative(1.35))`; list rows override GPUI Kit's

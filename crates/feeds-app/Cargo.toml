@@ -24,6 +24,7 @@ path = "src/main.rs"
 [dependencies]
 feeds-core = { path = "../feeds-core" }
 gpui-kit = "=0.13.0"
+notify-rust = "4.19"
 futures.workspace = true
 chrono.workspace = true
 url.workspace = true

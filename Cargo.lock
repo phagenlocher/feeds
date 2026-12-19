@@ -2001,6 +2001,7 @@ dependencies = [
  "feeds-core",
  "futures",
  "gpui-kit",
+ "notify-rust",
  "tempfile",
  "tokio",
  "tracing",

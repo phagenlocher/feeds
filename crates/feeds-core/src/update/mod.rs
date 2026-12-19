@@ -64,6 +64,8 @@ pub struct UpdateReport {
     pub updated: usize,
     /// Number of newly inserted entries across all feeds.
     pub new_entries: usize,
+    /// Number of feeds that gained at least one new entry.
+    pub feeds_with_new_entries: usize,
     /// Number of feeds that failed to update.
     pub failed: usize,
     /// Details of every failed feed, including title and reason.
@@ -217,6 +219,9 @@ where
             Ok(outcome) => {
                 report.updated += 1;
                 report.new_entries += outcome.new_entries;
+                if outcome.new_entries > 0 {
+                    report.feeds_with_new_entries += 1;
+                }
             }
             // `update_feed` already logged the failing URL and reason.
             Err(e) => {

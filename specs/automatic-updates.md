@@ -23,6 +23,28 @@ are due) are updated.
 greater than zero (this includes feeds that answered `304 Not Modified`)
 **And** the message clears after 4 seconds
 
+**Scenario: a scheduled update stores new entries**
+**Given** a startup or periodic update inserts entries into at least one feed
+**When** the update finishes
+**Then** a desktop notification is shown
+**And** its message reads `X new entries in Y feeds`, using singular nouns
+when `X` or `Y` is 1
+**And** `X` is the total number of inserted entries
+**And** `Y` is the number of feeds that gained at least one entry, not the
+number of feeds that were fetched
+
+**Scenario: a scheduled update stores nothing new**
+**Given** every successful feed update inserts no entries, including
+`304 Not Modified` responses
+**When** the update finishes
+**Then** no desktop notification is shown
+
+**Scenario: a scheduled update stores new entries but another feed fails**
+**Given** at least one feed gains new entries and another feed fails
+**When** the update finishes
+**Then** the desktop notification names the new entries and contributing feeds
+**And** the status bar still reports the failure
+
 **Scenario: the startup update reports progress**
 
 **Given** at least one feed is due at startup

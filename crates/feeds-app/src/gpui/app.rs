@@ -42,8 +42,10 @@ use super::actions::{
     SetTagFilter, TagFeed, ToggleMenuBar, ToggleSearch, ToggleTagFilter, UpdateFeed, UpdateFeeds,
     ZoomIn, ZoomOut, ZoomReset,
 };
+use super::desktop_notification;
 use super::menu_bar::MenuBar;
 use super::model::dates::format_date;
+use super::model::notifications::new_entries_message;
 use super::model::rows::{Row, Selection, build_rows};
 use super::model::search::{SearchState, byte_ranges, entry_key};
 use super::services::{FeedService, UpdateEvent};
@@ -892,6 +894,14 @@ impl AppRoot {
             UpdateEvent::Finished(report) => {
                 self.status.busy = false;
                 self.status.progress = None;
+                if let Some(message) =
+                    new_entries_message(report.new_entries, report.feeds_with_new_entries)
+                {
+                    cx.background_spawn(async move {
+                        desktop_notification::show_new_entries(&message);
+                    })
+                    .detach();
+                }
                 if report.failed > 0 {
                     let details = report
                         .failures

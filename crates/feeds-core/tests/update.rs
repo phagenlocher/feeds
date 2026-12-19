@@ -23,6 +23,20 @@ const RSS: &str = r#"<?xml version="1.0"?>
   </channel>
 </rss>"#;
 
+const SINGLE: &str = r#"<?xml version="1.0"?>
+<rss version="2.0">
+  <channel>
+    <title>Single Feed</title>
+    <link>https://example.com</link>
+    <item>
+      <title>Only Post</title>
+      <link>https://example.com/only</link>
+      <guid>only</guid>
+      <pubDate>Mon, 06 Sep 2010 00:01:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>"#;
+
 #[tokio::test]
 async fn updates_feed_and_stores_entries() {
     let server = MockServer::start();
@@ -119,6 +133,58 @@ async fn records_error_on_http_failure() {
     feeds.add_feed(&url).unwrap();
 
     assert!(feeds.update_feed(&url).await.is_err());
+}
+
+#[tokio::test]
+async fn report_counts_feeds_that_gained_new_entries() {
+    let server = MockServer::start();
+    for path in ["/two", "/one", "/unchanged"] {
+        let body = if path == "/one" { SINGLE } else { RSS };
+        server.mock(|when, then| {
+            when.method(GET).path(path);
+            then.status(200)
+                .header("content-type", "application/rss+xml")
+                .body(body);
+        });
+    }
+    server.mock(|when, then| {
+        when.method(GET).path("/broken");
+        then.status(500);
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
+    for path in ["/two", "/one", "/unchanged", "/broken"] {
+        feeds.add_feed(&server.url(path)).unwrap();
+    }
+    feeds.update_feed(&server.url("/unchanged")).await.unwrap();
+
+    let report = feeds.update_feeds(false).await.unwrap();
+    assert_eq!(report.updated, 3);
+    assert_eq!(report.failed, 1);
+    assert_eq!(report.new_entries, 3);
+    assert_eq!(report.feeds_with_new_entries, 2);
+}
+
+#[tokio::test]
+async fn report_counts_no_contributing_feeds_when_nothing_is_new() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/feed");
+        then.status(200)
+            .header("content-type", "application/rss+xml")
+            .body(RSS);
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = Feeds::open(Some(dir.path().to_path_buf())).unwrap();
+    feeds.add_feed(&server.url("/feed")).unwrap();
+    feeds.update_feeds(false).await.unwrap();
+
+    let report = feeds.update_feeds(false).await.unwrap();
+    assert_eq!(report.updated, 1);
+    assert_eq!(report.new_entries, 0);
+    assert_eq!(report.feeds_with_new_entries, 0);
 }
 
 #[tokio::test]
