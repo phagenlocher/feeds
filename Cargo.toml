@@ -69,6 +69,7 @@ string_slice = "warn"
 unused_trait_names = "warn"
 clone_on_ref_ptr = "warn"
 std_instead_of_core = "warn"
+unused_result_ok = "warn"
 
 [workspace.dependencies]
 feed-rs = "3.0"

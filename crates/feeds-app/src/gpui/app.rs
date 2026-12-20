@@ -209,18 +209,17 @@ impl AppRoot {
             let result = match result {
                 Ok(result) => result,
                 Err(error) => {
-                    this.update(cx, |this, cx| {
+                    drop(this.update(cx, |this, cx| {
                         this.status.busy = false;
                         this.set_status(format!("Failed to load feeds: {error}"), cx);
                         cx.notify();
-                    })
-                    .ok();
+                    }));
                     return;
                 }
             };
             match result {
                 Ok(nodes) => {
-                    this.update(cx, |this, cx| {
+                    drop(this.update(cx, |this, cx| {
                         this.status.busy = false;
                         this.tree.update(cx, |state, cx| {
                             state.delegate_mut().set_nodes(nodes);
@@ -232,16 +231,14 @@ impl AppRoot {
                             this.startup_done = true;
                             this.check_for_updates(cx);
                         }
-                    })
-                    .ok();
+                    }));
                 }
                 Err(error) => {
-                    this.update(cx, |this, cx| {
+                    drop(this.update(cx, |this, cx| {
                         this.status.busy = false;
                         this.set_status(format!("Failed to load feeds: {error}"), cx);
                         cx.notify();
-                    })
-                    .ok();
+                    }));
                 }
             }
         })
@@ -254,7 +251,7 @@ impl AppRoot {
             let Ok(Ok(colors)) = handle.await else {
                 return;
             };
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 this.tag_colors = colors.clone();
                 this.tree.update(cx, |tree, cx| {
                     tree.delegate_mut().set_tag_colors(colors);
@@ -264,8 +261,7 @@ impl AppRoot {
                     view.update(cx, |_, cx| cx.notify());
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
     }
@@ -274,7 +270,7 @@ impl AppRoot {
         let handle = self.services.tag_keys();
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(tags)) = handle.await {
-                this.update(cx, |this, cx| {
+                drop(this.update(cx, |this, cx| {
                     let stale = match &this.tag_filter {
                         TagFilter::Tags(tags_filter) => {
                             tags_filter.iter().any(|tag| !tags.contains(tag))
@@ -290,8 +286,7 @@ impl AppRoot {
                         this.load_tree(cx);
                     }
                     cx.notify();
-                })
-                .ok();
+                }));
             }
         })
         .detach();
@@ -346,7 +341,7 @@ impl AppRoot {
         });
         cx.spawn(async move |this, cx| {
             let matches = task.await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 let mut hidden = HashSet::new();
                 let mut spans = HashMap::new();
                 for (key, found) in keys.into_iter().zip(matches) {
@@ -367,8 +362,7 @@ impl AppRoot {
                     });
                     cx.notify();
                 }
-            })
-            .ok();
+            }));
         })
         .detach();
     }
@@ -480,7 +474,7 @@ impl AppRoot {
                 let services = Arc::clone(&self.services);
                 cx.spawn(async move |this, cx| {
                     let result = services.rename_feed(feed, title).await;
-                    this.update(cx, |this, cx| {
+                    drop(this.update(cx, |this, cx| {
                         this.status.busy = false;
                         match result {
                             Ok(Ok(())) => {
@@ -491,8 +485,7 @@ impl AppRoot {
                             Err(error) => this.set_status(format!("Failed: {error}"), cx),
                         }
                         cx.notify();
-                    })
-                    .ok();
+                    }));
                 })
                 .detach();
             }
@@ -503,7 +496,7 @@ impl AppRoot {
                 let services = Arc::clone(&self.services);
                 cx.spawn(async move |this, cx| {
                     let result = services.prune_feed(feed, n).await;
-                    this.update(cx, |this, cx| {
+                    drop(this.update(cx, |this, cx| {
                         this.status.busy = false;
                         match result {
                             Ok(Ok(_)) => {
@@ -514,8 +507,7 @@ impl AppRoot {
                             Err(error) => this.set_status(format!("Failed: {error}"), cx),
                         }
                         cx.notify();
-                    })
-                    .ok();
+                    }));
                 })
                 .detach();
             }
@@ -529,7 +521,7 @@ impl AppRoot {
                 let services = Arc::clone(&self.services);
                 cx.spawn(async move |this, cx| {
                     let result = services.rename_tag(old, new).await;
-                    this.update(cx, |this, cx| {
+                    drop(this.update(cx, |this, cx| {
                         this.status.busy = false;
                         match result {
                             Ok(Ok(())) => {
@@ -542,8 +534,7 @@ impl AppRoot {
                             Err(error) => this.set_status(format!("Failed: {error}"), cx),
                         }
                         cx.notify();
-                    })
-                    .ok();
+                    }));
                 })
                 .detach();
             }
@@ -568,10 +559,9 @@ impl AppRoot {
         let services = Arc::clone(&self.services);
         cx.spawn_in(window, async move |this, cx| {
             let result = services.discover_feeds(url.clone()).await;
-            this.update_in(cx, |this, window, cx| {
+            drop(this.update_in(cx, |this, window, cx| {
                 this.finish_discovery(&url, result, window, cx);
-            })
-            .ok();
+            }));
         })
         .detach();
         cx.notify();
@@ -686,7 +676,7 @@ impl AppRoot {
                     Err(error) => failures.push(format!("{url}: {error}")),
                 }
             }
-            this.update_in(cx, |this, _window, cx| {
+            drop(this.update_in(cx, |this, _window, cx| {
                 this.status.busy = false;
                 for url in &added {
                     this.tree.update(cx, |state, cx| {
@@ -715,8 +705,7 @@ impl AppRoot {
                 }
                 this.load_tree(cx);
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
         cx.notify();
@@ -789,11 +778,10 @@ impl AppRoot {
             let entry_id = entry.entry_id.clone();
             cx.spawn(async move |this, cx| {
                 if let Ok(Err(error)) = services.set_entry_read(feed, entry_id, true).await {
-                    this.update(cx, |this, cx| {
+                    drop(this.update(cx, |this, cx| {
                         this.set_status(format!("Failed to mark entry read: {error}"), cx);
                         cx.notify();
-                    })
-                    .ok();
+                    }));
                 }
             })
             .detach();
@@ -818,12 +806,11 @@ impl AppRoot {
         let interval = Duration::from_secs(minutes.saturating_mul(60));
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(interval).await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 if this.periodic_generation == generation {
                     this.check_for_updates(cx);
                 }
-            })
-            .ok();
+            }));
         })
         .detach();
     }
@@ -847,18 +834,17 @@ impl AppRoot {
                 }
             };
             if !due {
-                this.update(cx, Self::schedule_next_periodic_check).ok();
+                drop(this.update(cx, Self::schedule_next_periodic_check));
                 return;
             }
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 if this.status.busy {
                     this.schedule_next_periodic_check(cx);
                 } else {
                     tracing::info!("starting scheduled feed update");
                     this.start_update(true, cx);
                 }
-            })
-            .ok();
+            }));
         })
         .detach();
     }
@@ -875,11 +861,10 @@ impl AppRoot {
         cx.spawn(async move |this, cx| {
             while let Some(event) = rx.next().await {
                 let terminal = matches!(event, UpdateEvent::Finished(_) | UpdateEvent::Failed(_));
-                this.update(cx, |this, cx| {
+                drop(this.update(cx, |this, cx| {
                     this.on_update_event(event, cx);
                     cx.notify();
-                })
-                .ok();
+                }));
                 if terminal {
                     break;
                 }
@@ -959,13 +944,12 @@ impl AppRoot {
         let this = cx.entity().downgrade();
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(Duration::from_secs(4)).await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 if this.status.generation == generation && !this.status.busy {
                     this.status.text.clear();
                     cx.notify();
                 }
-            })
-            .ok();
+            }));
         })
         .detach();
     }
@@ -1009,11 +993,10 @@ impl AppRoot {
         let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             if let Ok(Err(error)) = services.save_settings(settings).await {
-                this.update(cx, |this, cx| {
+                drop(this.update(cx, |this, cx| {
                     this.set_status(format!("Failed to save zoom: {error}"), cx);
                     cx.notify();
-                })
-                .ok();
+                }));
             }
         })
         .detach();
@@ -1259,11 +1242,10 @@ impl AppRoot {
         let read = action.read;
         cx.spawn(async move |this, cx| {
             if let Ok(Err(error)) = services.set_entry_read(feed, entry, read).await {
-                this.update(cx, |this, cx| {
+                drop(this.update(cx, |this, cx| {
                     this.set_status(format!("Failed to update entry: {error}"), cx);
                     cx.notify();
-                })
-                .ok();
+                }));
             }
         })
         .detach();
@@ -1282,7 +1264,7 @@ impl AppRoot {
         self.status.text = "Marking all as read…".to_string();
         cx.spawn(async move |this, cx| {
             let result = services.mark_all_as_read(feed).await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 this.status.busy = false;
                 match result {
                     Ok(Ok(_)) => {
@@ -1293,8 +1275,7 @@ impl AppRoot {
                     Err(error) => this.set_status(format!("Failed: {error}"), cx),
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
         cx.notify();
@@ -1312,7 +1293,7 @@ impl AppRoot {
         self.status.text = "Updating feed…".to_string();
         cx.spawn(async move |this, cx| {
             let result = services.update_feed(feed).await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 this.status.busy = false;
                 match result {
                     Ok(Ok(outcome)) if outcome.deferred_until.is_some() => {
@@ -1326,8 +1307,7 @@ impl AppRoot {
                     Err(error) => this.set_status(format!("Failed to update: {error}"), cx),
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
         cx.notify();
@@ -1443,14 +1423,13 @@ impl AppRoot {
                 .await
             }
             .await;
-            this.update_in(cx, |this, _window, cx| {
+            drop(this.update_in(cx, |this, _window, cx| {
                 match result {
                     Ok(()) => this.set_status(format!("Exported feeds to {}", path.display()), cx),
                     Err(error) => this.set_status(format!("Export failed: {error}"), cx),
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
     }
@@ -1477,11 +1456,10 @@ impl AppRoot {
             let xml = match xml {
                 Ok(xml) => xml,
                 Err(error) => {
-                    this.update_in(cx, |this, _window, cx| {
+                    drop(this.update_in(cx, |this, _window, cx| {
                         this.set_status(format!("Import failed: {error}"), cx);
                         cx.notify();
-                    })
-                    .ok();
+                    }));
                     return;
                 }
             };
@@ -1494,7 +1472,7 @@ impl AppRoot {
                 Ok::<usize, String>(count)
             }
             .await;
-            this.update_in(cx, |this, _window, cx| {
+            drop(this.update_in(cx, |this, _window, cx| {
                 match result {
                     Ok(count) => {
                         this.set_status(format!("Imported {count} feeds"), cx);
@@ -1504,8 +1482,7 @@ impl AppRoot {
                     Err(error) => this.set_status(format!("Import failed: {error}"), cx),
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
     }
@@ -1675,7 +1652,7 @@ impl AppRoot {
         let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let result = services.save_settings(settings).await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 match result {
                     Ok(Ok(saved)) => {
                         let interval_changed =
@@ -1704,8 +1681,7 @@ impl AppRoot {
                     }
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
     }
@@ -1789,11 +1765,10 @@ impl AppRoot {
         let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             if let Ok(Err(error)) = services.set_tag_color(tag, color).await {
-                this.update(cx, |this, cx| {
+                drop(this.update(cx, |this, cx| {
                     this.set_status(format!("Failed to save color: {error}"), cx);
                     cx.notify();
-                })
-                .ok();
+                }));
             }
         })
         .detach();
@@ -1830,7 +1805,7 @@ impl AppRoot {
         let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let result = services.delete_tag(tag).await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 this.status.busy = false;
                 match result {
                     Ok(Ok(())) => {
@@ -1842,8 +1817,7 @@ impl AppRoot {
                     Err(error) => this.set_status(format!("Failed: {error}"), cx),
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
         cx.notify();
@@ -1910,7 +1884,7 @@ impl AppRoot {
         let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let result = services.delete_feed(feed).await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 this.status.busy = false;
                 match result {
                     Ok(Ok(())) => {
@@ -1921,8 +1895,7 @@ impl AppRoot {
                     Err(error) => this.set_status(format!("Failed: {error}"), cx),
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
         cx.notify();
@@ -2009,7 +1982,7 @@ impl AppRoot {
         let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let result = services.set_feed_tags(feed, tags).await;
-            this.update(cx, |this, cx| {
+            drop(this.update(cx, |this, cx| {
                 this.status.busy = false;
                 match result {
                     Ok(Ok(())) => {
@@ -2021,8 +1994,7 @@ impl AppRoot {
                     Err(error) => this.set_status(format!("Failed: {error}"), cx),
                 }
                 cx.notify();
-            })
-            .ok();
+            }));
         })
         .detach();
         cx.notify();
@@ -2555,11 +2527,9 @@ impl Render for ManageTagsView {
                         .label("Rename…")
                         .on_click(move |_, window, cx| {
                             let tag = rename_tag.clone();
-                            rename_app
-                                .update(cx, |this, cx| {
-                                    this.open_rename_tag(tag, window, cx);
-                                })
-                                .ok();
+                            drop(rename_app.update(cx, |this, cx| {
+                                this.open_rename_tag(tag, window, cx);
+                            }));
                         }),
                 )
                 .child(
@@ -2568,11 +2538,9 @@ impl Render for ManageTagsView {
                         .label("Recolor…")
                         .on_click(move |_, window, cx| {
                             let tag = color_tag.clone();
-                            color_app
-                                .update(cx, |this, cx| {
-                                    this.open_color_tag(tag, window, cx);
-                                })
-                                .ok();
+                            drop(color_app.update(cx, |this, cx| {
+                                this.open_color_tag(tag, window, cx);
+                            }));
                         }),
                 )
                 .child(
@@ -2582,11 +2550,9 @@ impl Render for ManageTagsView {
                         .label("Delete")
                         .on_click(move |_, window, cx| {
                             let tag = delete_tag.clone();
-                            delete_app
-                                .update(cx, |this, cx| {
-                                    this.confirm_delete_tag(tag, window, cx);
-                                })
-                                .ok();
+                            drop(delete_app.update(cx, |this, cx| {
+                                this.confirm_delete_tag(tag, window, cx);
+                            }));
                         }),
                 )
         }))
