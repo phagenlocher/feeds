@@ -51,7 +51,7 @@ impl FeedService {
 
     /// Load the tree on the blocking pool.
     pub fn tree(&self, filter: TagFilter) -> JoinHandle<feeds_core::Result<Vec<FeedNode>>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.get_feed_nodes(filter))
     }
@@ -63,38 +63,38 @@ impl FeedService {
 
     /// Reload the tag colours on the blocking pool.
     pub fn reload_tag_colors(&self) -> JoinHandle<feeds_core::Result<TagColors>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn_blocking(move || feeds.get_tag_colors())
     }
 
     /// Load all tag keys on the blocking pool.
     pub fn tag_keys(&self) -> JoinHandle<feeds_core::Result<Vec<String>>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.get_all_tag_keys())
     }
 
     /// Whether at least one feed is due for a scheduled update.
     pub fn has_due_feeds(&self) -> JoinHandle<feeds_core::Result<bool>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn_blocking(move || feeds.has_due_feeds())
     }
 
     /// Subscribe to a feed URL.
     pub fn add_feed(&self, url: String) -> JoinHandle<feeds_core::Result<()>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn_blocking(move || feeds.add_feed(&url))
     }
 
     /// Remove a feed and its entries.
     pub fn delete_feed(&self, url: String) -> JoinHandle<feeds_core::Result<()>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn_blocking(move || feeds.delete_feed(&url))
     }
 
     /// Rename a feed's display title.
     pub fn rename_feed(&self, url: String, title: String) -> JoinHandle<feeds_core::Result<()>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.set_feed_user_title(&url, &title))
     }
@@ -106,21 +106,21 @@ impl FeedService {
         entry_id: String,
         read: bool,
     ) -> JoinHandle<feeds_core::Result<()>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.set_entry_read(&feed, &entry_id, read))
     }
 
     /// Mark every entry of a feed as read.
     pub fn mark_all_as_read(&self, feed: String) -> JoinHandle<feeds_core::Result<usize>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.mark_all_as_read(&feed))
     }
 
     /// Keep only the `n` most recent entries of a feed.
     pub fn prune_feed(&self, feed: String, n: i64) -> JoinHandle<feeds_core::Result<usize>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.prune_feed(&feed, n))
     }
@@ -131,7 +131,7 @@ impl FeedService {
         feed: String,
         tags: Vec<String>,
     ) -> JoinHandle<feeds_core::Result<()>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn_blocking(move || {
             let current = feeds.get_feed_tags(&feed)?;
             for tag in tags.iter().filter(|tag| !current.contains(tag)) {
@@ -146,40 +146,40 @@ impl FeedService {
 
     /// Rename a tag across all feeds.
     pub fn rename_tag(&self, old: String, new: String) -> JoinHandle<feeds_core::Result<()>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.rename_tag(&old, &new))
     }
 
     /// Delete a tag from all feeds.
     pub fn delete_tag(&self, tag: String) -> JoinHandle<feeds_core::Result<()>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn_blocking(move || feeds.delete_tag(&tag))
     }
 
     /// Persist the application settings.
     pub fn save_settings(&self, settings: Settings) -> JoinHandle<feeds_core::Result<Settings>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.save_settings(&settings))
     }
 
     /// Persist a tag color.
     pub fn set_tag_color(&self, tag: String, color: String) -> JoinHandle<feeds_core::Result<()>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn_blocking(move || feeds.set_tag_color(&tag, &color))
     }
 
     /// Export all feeds as OPML.
     pub fn export_opml(&self) -> JoinHandle<feeds_core::Result<String>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn_blocking(move || feeds.export_opml())
     }
 
     /// Import feeds from an OPML document.
     pub fn import_opml(&self, xml: String) -> JoinHandle<feeds_core::Result<usize>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn_blocking(move || feeds.import_opml(&xml))
     }
 
@@ -188,14 +188,14 @@ impl FeedService {
         &self,
         url: String,
     ) -> JoinHandle<feeds_core::Result<Vec<DiscoveredFeed>>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn(async move { feeds.discover_feeds(&url).await })
     }
 
     /// Fetch and store a single feed.
     pub fn update_feed(&self, url: String) -> JoinHandle<feeds_core::Result<UpdateOutcome>> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime
             .spawn(async move { feeds.update_feed(&url).await })
     }
@@ -206,7 +206,7 @@ impl FeedService {
         scheduled: bool,
         events: UnboundedSender<UpdateEvent>,
     ) -> JoinHandle<()> {
-        let feeds = self.feeds.clone();
+        let feeds = Arc::clone(&self.feeds);
         self.runtime.spawn(async move {
             let progress = events.clone();
             let result = feeds

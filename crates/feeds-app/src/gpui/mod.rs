@@ -149,7 +149,7 @@ pub fn run() {
                     AppRoot::new(
                         window,
                         cx,
-                        services.clone(),
+                        Arc::clone(&services),
                         settings.clone(),
                         tag_colors.clone(),
                     )

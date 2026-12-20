@@ -143,7 +143,7 @@ impl AppRoot {
         let tree_sub = cx.subscribe(&tree, |this, _, event, cx| this.on_list_event(event, cx));
         let appearance_pref = Rc::new(Cell::new(settings.appearance));
         let notifications_enabled = Rc::new(Cell::new(settings.notifications_enabled));
-        let observer_pref = appearance_pref.clone();
+        let observer_pref = Rc::clone(&appearance_pref);
         let theme_sub = window.observe_window_appearance(move |window, cx| {
             if observer_pref.get() == Appearance::System {
                 let font_size = Theme::global(cx).font_size;
@@ -476,7 +476,7 @@ impl AppRoot {
                 }
                 self.status.busy = true;
                 self.status.text = "Renaming feed…".to_string();
-                let services = self.services.clone();
+                let services = Arc::clone(&self.services);
                 cx.spawn(async move |this, cx| {
                     let result = services.rename_feed(feed, title).await;
                     this.update(cx, |this, cx| {
@@ -499,7 +499,7 @@ impl AppRoot {
                 let n = value.trim().parse::<i64>().unwrap_or(25).max(1);
                 self.status.busy = true;
                 self.status.text = "Pruning entries…".to_string();
-                let services = self.services.clone();
+                let services = Arc::clone(&self.services);
                 cx.spawn(async move |this, cx| {
                     let result = services.prune_feed(feed, n).await;
                     this.update(cx, |this, cx| {
@@ -525,7 +525,7 @@ impl AppRoot {
                 }
                 self.status.busy = true;
                 self.status.text = "Renaming tag…".to_string();
-                let services = self.services.clone();
+                let services = Arc::clone(&self.services);
                 cx.spawn(async move |this, cx| {
                     let result = services.rename_tag(old, new).await;
                     this.update(cx, |this, cx| {
@@ -564,7 +564,7 @@ impl AppRoot {
         window.close_dialog(cx);
         self.status.busy = true;
         self.status.text = "Discovering feeds…".to_string();
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn_in(window, async move |this, cx| {
             let result = services.discover_feeds(url.clone()).await;
             this.update_in(cx, |this, window, cx| {
@@ -659,7 +659,7 @@ impl AppRoot {
 
     fn add_feeds(&mut self, urls: Vec<String>, window: &mut Window, cx: &mut Context<'_, Self>) {
         let total = urls.len();
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         self.status.busy = true;
         self.status.text = "Adding feeds…".to_string();
         cx.spawn_in(window, async move |this, cx| {
@@ -783,7 +783,7 @@ impl AppRoot {
         };
         if !entry.read {
             self.set_read(&entry.feed_id, &entry.entry_id, true, cx);
-            let services = self.services.clone();
+            let services = Arc::clone(&self.services);
             let feed = entry.feed_id.clone();
             let entry_id = entry.entry_id.clone();
             cx.spawn(async move |this, cx| {
@@ -832,7 +832,7 @@ impl AppRoot {
             self.schedule_next_periodic_check(cx);
             return;
         }
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let due = match services.has_due_feeds().await {
                 Ok(Ok(due)) => due,
@@ -1005,7 +1005,7 @@ impl AppRoot {
         let size = next.as_pixels() as f32;
         Theme::update(cx, |theme| theme.font_size = px(size));
         let settings = self.settings.clone();
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             if let Ok(Err(error)) = services.save_settings(settings).await {
                 this.update(cx, |this, cx| {
@@ -1252,7 +1252,7 @@ impl AppRoot {
         cx: &mut Context<'_, Self>,
     ) {
         self.set_read(&action.feed, &action.entry, action.read, cx);
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         let feed = action.feed.clone();
         let entry = action.entry.clone();
         let read = action.read;
@@ -1275,7 +1275,7 @@ impl AppRoot {
         _window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         let feed = action.feed.clone();
         self.status.busy = true;
         self.status.text = "Marking all as read…".to_string();
@@ -1305,7 +1305,7 @@ impl AppRoot {
         _window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         let feed = action.feed.clone();
         self.status.busy = true;
         self.status.text = "Updating feed…".to_string();
@@ -1424,7 +1424,7 @@ impl AppRoot {
         let directory = directories::BaseDirs::new()
             .map_or_else(|| PathBuf::from("."), |dirs| dirs.home_dir().to_path_buf());
         let receiver = cx.prompt_for_new_path(&directory, Some("feeds.opml"));
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(path))) = receiver.await else {
                 return;
@@ -1461,7 +1461,7 @@ impl AppRoot {
             multiple: false,
             prompt: Some("Import Feeds".into()),
         });
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = receiver.await else {
                 return;
@@ -1595,14 +1595,14 @@ impl AppRoot {
         self.appearance_picker = Some(picker.clone());
         self.notifications_enabled
             .set(self.settings.notifications_enabled);
-        let notifications_enabled = self.notifications_enabled.clone();
+        let notifications_enabled = Rc::clone(&self.notifications_enabled);
         let input = self.dialog_input.clone();
         let timeout_input = self.fetch_timeout_input.clone();
         let this = cx.entity();
         let muted = cx.theme().muted_foreground;
         window.open_dialog(cx, move |dialog, _, _| {
             let view = this.clone();
-            let notifications = notifications_enabled.clone();
+            let notifications = Rc::clone(&notifications_enabled);
             let notifications_view = this.clone();
             dialog
                 .entrance(DialogEntrance::None)
@@ -1671,7 +1671,7 @@ impl AppRoot {
     }
 
     fn save_settings(&mut self, settings: Settings, cx: &mut Context<'_, Self>) {
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let result = services.save_settings(settings).await;
             this.update(cx, |this, cx| {
@@ -1785,7 +1785,7 @@ impl AppRoot {
         if let Some(view) = &self.manage_tags {
             view.update(cx, |_, cx| cx.notify());
         }
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             if let Ok(Err(error)) = services.set_tag_color(tag, color).await {
                 this.update(cx, |this, cx| {
@@ -1826,7 +1826,7 @@ impl AppRoot {
     fn delete_tag_now(&mut self, tag: String, _window: &mut Window, cx: &mut Context<'_, Self>) {
         self.status.busy = true;
         self.status.text = "Deleting tag…".to_string();
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let result = services.delete_tag(tag).await;
             this.update(cx, |this, cx| {
@@ -1906,7 +1906,7 @@ impl AppRoot {
     fn remove_feed_now(&mut self, feed: String, _window: &mut Window, cx: &mut Context<'_, Self>) {
         self.status.busy = true;
         self.status.text = "Removing feed…".to_string();
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let result = services.delete_feed(feed).await;
             this.update(cx, |this, cx| {
@@ -2005,7 +2005,7 @@ impl AppRoot {
         window.close_dialog(cx);
         self.status.busy = true;
         self.status.text = "Saving tags…".to_string();
-        let services = self.services.clone();
+        let services = Arc::clone(&self.services);
         cx.spawn(async move |this, cx| {
             let result = services.set_feed_tags(feed, tags).await;
             this.update(cx, |this, cx| {

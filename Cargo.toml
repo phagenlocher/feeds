@@ -67,6 +67,7 @@ suboptimal_flops = "warn"
 # Stricter restriction lints.
 string_slice = "warn"
 unused_trait_names = "warn"
+clone_on_ref_ptr = "warn"
 
 [workspace.dependencies]
 feed-rs = "3.0"
