@@ -37,20 +37,14 @@ pub fn feed_title(bytes: &[u8]) -> Option<String> {
 /// Parse with [`feed_rs`], repairing a known incompatibility on failure.
 fn parse_feed(bytes: &[u8]) -> parser::ParseFeedResult<feed_rs::model::Feed> {
     let normalized = normalize_rfc2822_timestamps(bytes);
-    let bytes: &[u8] = match &normalized {
-        Some(text) => text.as_bytes(),
-        None => bytes,
-    };
+    let bytes: &[u8] = normalized.as_ref().map_or(bytes, |text| text.as_bytes());
     match parser::parse(bytes) {
         Ok(feed) => Ok(feed),
         Err(err) => match repair_empty_media_text(bytes) {
-            Some(text) => match parser::parse(text.as_bytes()) {
-                Ok(feed) => {
-                    tracing::debug!("parsed feed after stripping empty Media RSS text elements");
-                    Ok(feed)
-                }
-                Err(_) => Err(err),
-            },
+            Some(text) => parser::parse(text.as_bytes()).map_or(Err(err), |feed| {
+                tracing::debug!("parsed feed after stripping empty Media RSS text elements");
+                Ok(feed)
+            }),
             None => Err(err),
         },
     }

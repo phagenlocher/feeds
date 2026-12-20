@@ -536,10 +536,7 @@ impl Store {
             if datetime::parse_opt(retry_after).is_some_and(|after| now < after) {
                 continue;
             }
-            let eligible = match datetime::parse_opt(update_after) {
-                None => true,
-                Some(after) => now >= after,
-            };
+            let eligible = datetime::parse_opt(update_after).is_none_or(|after| now >= after);
             if eligible {
                 urls.push(url);
             }
@@ -950,7 +947,6 @@ fn row_to_entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::models::{ParsedEntry, ParsedFeed};
@@ -1120,7 +1116,7 @@ mod tests {
         populated.author = Some("Alice".to_string());
         let before = total_changes(&store);
         store
-            .apply_update(FEED, &parsed(vec![populated.clone()]), None, now)
+            .apply_update(FEED, &parsed(vec![populated]), None, now)
             .unwrap();
         assert_eq!(total_changes(&store) - before, 2);
         assert_eq!(

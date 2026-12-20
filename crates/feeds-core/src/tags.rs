@@ -15,8 +15,8 @@ pub fn default_color_for_tag(tag: &str) -> String {
         f64::from(digest[1] ^ digest[4] ^ digest[7] ^ digest[10] ^ digest[13]) / 255.0;
     let lightness_seed =
         f64::from(digest[2] ^ digest[5] ^ digest[8] ^ digest[11] ^ digest[14]) / 255.0;
-    let saturation = 0.2 * saturation_seed + 0.6;
-    let lightness = 0.2 * lightness_seed + 0.55;
+    let saturation = 0.2f64.mul_add(saturation_seed, 0.6);
+    let lightness = 0.2f64.mul_add(lightness_seed, 0.55);
     let (red, green, blue) = hls_to_rgb(hue, lightness, saturation);
     format!(
         "#{:02x}{:02x}{:02x}",
@@ -43,9 +43,9 @@ fn hls_to_rgb(h: f64, l: f64, s: f64) -> (f64, f64, f64) {
     let m2 = if l <= 0.5 {
         l * (1.0 + s)
     } else {
-        l + s - l * s
+        l.mul_add(-s, l + s)
     };
-    let m1 = 2.0 * l - m2;
+    let m1 = 2.0f64.mul_add(l, -m2);
     (
         hue_to_rgb(m1, m2, h + 1.0 / 3.0),
         hue_to_rgb(m1, m2, h),
@@ -56,11 +56,11 @@ fn hls_to_rgb(h: f64, l: f64, s: f64) -> (f64, f64, f64) {
 fn hue_to_rgb(m1: f64, m2: f64, hue: f64) -> f64 {
     let hue = hue.rem_euclid(1.0);
     if hue < 1.0 / 6.0 {
-        m1 + (m2 - m1) * hue * 6.0
+        ((m2 - m1) * hue).mul_add(6.0, m1)
     } else if hue < 0.5 {
         m2
     } else if hue < 2.0 / 3.0 {
-        m1 + (m2 - m1) * (2.0 / 3.0 - hue) * 6.0
+        ((m2 - m1) * (2.0 / 3.0 - hue)).mul_add(6.0, m1)
     } else {
         m1
     }

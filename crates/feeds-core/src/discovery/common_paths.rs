@@ -113,7 +113,7 @@ pub fn probe_candidates(url: &str) -> Vec<String> {
     if let Some(idx) = stripped.rfind('/')
         && idx > 0
     {
-        let mut parent = root.clone();
+        let mut parent = root;
         parent.set_path(&stripped[..idx]);
         prefixes.push(parent);
     }

@@ -47,7 +47,7 @@ pub enum Appearance {
 impl Appearance {
     /// The value stored in `app_settings`.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Light => "light",
             Self::Dark => "dark",
@@ -367,7 +367,7 @@ impl Default for Settings {
 
 impl Settings {
     /// Build settings from their stored parts.
-    pub fn new(
+    pub const fn new(
         font_size: FontSize,
         update_interval_minutes: UpdateInterval,
         fetch_timeout_seconds: FetchTimeout,

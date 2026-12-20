@@ -1,7 +1,9 @@
 //! Integration tests for the persisted application settings.
 
-// Setup helpers panic on failure; the tests themselves rely on that.
-#![allow(clippy::unwrap_used)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "setup helpers panic on failure; the tests rely on that"
+)]
 
 use feeds_core::settings::{
     DEFAULT_FONT_SIZE, FetchTimeout, FontSize, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES,
@@ -16,15 +18,15 @@ fn open(dir: &std::path::Path) -> Feeds {
     Feeds::open(Some(dir.to_path_buf())).unwrap()
 }
 
-fn size(pixels: i32) -> FontSize {
+const fn size(pixels: i32) -> FontSize {
     FontSize::from_pixels(pixels).unwrap()
 }
 
-fn interval(minutes: i64) -> UpdateInterval {
+const fn interval(minutes: i64) -> UpdateInterval {
     UpdateInterval::from_minutes(minutes).unwrap()
 }
 
-fn timeout(seconds: i64) -> FetchTimeout {
+const fn timeout(seconds: i64) -> FetchTimeout {
     FetchTimeout::from_seconds(seconds).unwrap()
 }
 

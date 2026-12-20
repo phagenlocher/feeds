@@ -46,8 +46,8 @@ impl Row {
     /// The entry for an entry row.
     pub fn entry<'a>(&self, nodes: &'a [FeedNode]) -> Option<&'a Entry> {
         match *self {
-            Row::Feed(_) => None,
-            Row::Entry(node, entry) => nodes.get(node).and_then(|node| node.entries.get(entry)),
+            Self::Feed(_) => None,
+            Self::Entry(node, entry) => nodes.get(node).and_then(|node| node.entries.get(entry)),
         }
     }
 
@@ -57,8 +57,8 @@ impl Row {
             return false;
         };
         match self {
-            Row::Feed(node) => nodes[node].feed.id == selection.feed && selection.entry.is_none(),
-            Row::Entry(node, entry) => {
+            Self::Feed(node) => nodes[node].feed.id == selection.feed && selection.entry.is_none(),
+            Self::Entry(node, entry) => {
                 let entry = &nodes[node].entries[entry];
                 nodes[node].feed.id == selection.feed
                     && selection.entry.as_deref() == Some(entry.entry_id.as_str())

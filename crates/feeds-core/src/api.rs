@@ -60,12 +60,12 @@ impl Feeds {
     }
 
     /// Access the underlying store.
-    pub fn store(&self) -> &Store {
+    pub const fn store(&self) -> &Store {
         &self.store
     }
 
     /// Access the shared HTTP client.
-    pub fn client(&self) -> &Client {
+    pub const fn client(&self) -> &Client {
         &self.client
     }
 

@@ -1091,7 +1091,7 @@ impl AppRoot {
             "__untagged__" => "Untagged".to_string(),
             tag => tag.to_string(),
         };
-        let filter_current = current.clone();
+        let filter_current = current;
         let filter_button =
             Button::new("tag-filter")
                 .label(label)
@@ -2220,11 +2220,6 @@ impl TreeDelegate {
         let unread = node.unread;
         let expanded = self.expanded.contains(&feed) || self.searching;
         let date = node.newest_date.map_or_default(format_date);
-        let colors = node
-            .tags
-            .iter()
-            .map(|tag| (tag.clone(), self.tag_color(tag)))
-            .collect::<Vec<_>>();
         let row_index = ix.row;
 
         let content = h_flex()
@@ -2261,7 +2256,11 @@ impl TreeDelegate {
                         title
                     }),
             )
-            .children(colors.into_iter().map(|(tag, color)| pill(&tag, color, cx)))
+            .children(
+                node.tags
+                    .iter()
+                    .map(|tag| pill(tag, self.tag_color(tag), cx)),
+            )
             .child(div().flex_1())
             .child(row_date(date, cx))
             .context_menu(move |menu, _, _| {
@@ -2415,7 +2414,7 @@ struct AppearancePicker {
 }
 
 impl AppearancePicker {
-    fn new(selected: Appearance) -> Self {
+    const fn new(selected: Appearance) -> Self {
         Self { selected }
     }
 }
@@ -2520,7 +2519,7 @@ pub struct ManageTagsView {
 }
 
 impl ManageTagsView {
-    fn new(app: WeakEntity<AppRoot>) -> Self {
+    const fn new(app: WeakEntity<AppRoot>) -> Self {
         Self { app }
     }
 }
@@ -2715,6 +2714,6 @@ fn pill(tag: &str, color: Hsla, cx: &App) -> impl IntoElement + use<> {
 /// The pill's colour at its actual opacity over the row background.
 const PILL_BG_ALPHA: f32 = 0.12;
 
-fn cx_fallback() -> Hsla {
+const fn cx_fallback() -> Hsla {
     hsla(0.0, 0.0, 0.5, 1.0)
 }

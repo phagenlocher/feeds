@@ -51,9 +51,19 @@ empty_drop = "warn"
 try_err = "warn"
 panic = "warn"
 unreachable = "warn"
-# Deliberately not enabled: `significant_drop_tightening` (nursery) suggests
-# dropping the store's `MutexGuard` before the `rusqlite::Statement` that
-# borrows it, which does not compile.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+# Selected nursery lints. The full group is deliberately not enabled:
+# `significant_drop_tightening` suggests dropping the store's `MutexGuard`
+# before the `rusqlite::Statement` that borrows it, which does not compile,
+# and `needless_pass_by_ref_mut` conflicts with GPUI callback signatures.
+missing_const_for_fn = "warn"
+use_self = "warn"
+option_if_let_else = "warn"
+redundant_clone = "warn"
+needless_collect = "warn"
+derive_partial_eq_without_eq = "warn"
+suboptimal_flops = "warn"
 
 [workspace.dependencies]
 feed-rs = "3.0"

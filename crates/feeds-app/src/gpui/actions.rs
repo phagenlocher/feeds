@@ -4,6 +4,10 @@
     clippy::wildcard_imports,
     reason = "GPUI Kit exposes its API through a prelude-style glob"
 )]
+#![expect(
+    clippy::derive_partial_eq_without_eq,
+    reason = "gpui_kit::actions! generates types deriving PartialEq without Eq"
+)]
 
 use gpui_kit::base::actions::{SelectLeft, SelectRight};
 use gpui_kit::*;
@@ -34,7 +38,7 @@ gpui_kit::actions!(
 );
 
 /// Activate the row at `index` (double click or explicit open).
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct ActivateRow {
     /// Flattened row index.
@@ -42,7 +46,7 @@ pub struct ActivateRow {
 }
 
 /// Copy `url` to the clipboard.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct CopyUrl {
     /// URL to copy.
@@ -50,7 +54,7 @@ pub struct CopyUrl {
 }
 
 /// Mark one entry read or unread.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct MarkEntry {
     /// Feed URL.
@@ -62,7 +66,7 @@ pub struct MarkEntry {
 }
 
 /// Mark every entry of a feed as read.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct MarkAllRead {
     /// Feed URL.
@@ -70,7 +74,7 @@ pub struct MarkAllRead {
 }
 
 /// Remove a feed.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct RemoveFeed {
     /// Feed URL.
@@ -78,7 +82,7 @@ pub struct RemoveFeed {
 }
 
 /// Open the prune dialog for a feed.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct PruneFeed {
     /// Feed URL.
@@ -86,7 +90,7 @@ pub struct PruneFeed {
 }
 
 /// Open the tag dialog for a feed.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct TagFeed {
     /// Feed URL.
@@ -94,7 +98,7 @@ pub struct TagFeed {
 }
 
 /// Open the rename dialog for a feed.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct RenameFeed {
     /// Feed URL.
@@ -102,7 +106,7 @@ pub struct RenameFeed {
 }
 
 /// Update one feed.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct UpdateFeed {
     /// Feed URL.
@@ -111,7 +115,7 @@ pub struct UpdateFeed {
 
 /// Set the active tag filter (`""` = all, `"__untagged__"` = untagged,
 /// otherwise a tag name).
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
 pub struct SetTagFilter {
     /// Filter value.

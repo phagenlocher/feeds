@@ -1,7 +1,9 @@
 //! Integration tests for the storage layer.
 
-// Setup helpers panic on failure; the tests themselves rely on that.
-#![allow(clippy::unwrap_used)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "setup helpers panic on failure; the tests rely on that"
+)]
 
 use feeds_core::store::TagFilter;
 use feeds_core::{FeedNode, Feeds, Store};
