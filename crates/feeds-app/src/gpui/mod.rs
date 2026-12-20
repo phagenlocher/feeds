@@ -94,7 +94,7 @@ pub fn run() {
         }
     };
     let tag_colors = load_tag_colors(&services);
-    let font_size = settings.font_size;
+    let font_size = settings.font_size.as_pixels();
 
     application().with_assets(assets::Assets).run(move |cx| {
         let _instance = instance;

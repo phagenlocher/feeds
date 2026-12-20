@@ -21,7 +21,9 @@ pub use error::{Error, Result};
 pub use models::{
     DiscoveredFeed, Entry, Feed, FeedNode, ParsedEntry, ParsedFeed, newest_entry_date,
 };
-pub use settings::{Appearance, FetchTimeout, Settings, UpdateInterval};
+pub use settings::{
+    Appearance, FetchTimeout, FontSize, NotificationsEnabled, Settings, UpdateInterval,
+};
 pub use store::{Store, TagFilter, UpdateOutcome};
 pub use tags::TagColors;
 

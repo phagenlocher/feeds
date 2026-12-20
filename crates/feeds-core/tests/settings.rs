@@ -4,9 +4,9 @@
 #![allow(clippy::unwrap_used)]
 
 use feeds_core::settings::{
-    DEFAULT_FONT_SIZE, FetchTimeout, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES,
-    SETTING_APPEARANCE, SETTING_FETCH_TIMEOUT, SETTING_FONT_SIZE, SETTING_NOTIFICATIONS,
-    SETTING_UPDATE_INTERVAL, UpdateInterval,
+    DEFAULT_FONT_SIZE, FetchTimeout, FontSize, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES,
+    NotificationsEnabled, SETTING_APPEARANCE, SETTING_FETCH_TIMEOUT, SETTING_FONT_SIZE,
+    SETTING_NOTIFICATIONS, SETTING_UPDATE_INTERVAL, UpdateInterval,
 };
 use feeds_core::{Appearance, Feeds};
 
@@ -14,6 +14,10 @@ const FEED: &str = "https://example.com/feed";
 
 fn open(dir: &std::path::Path) -> Feeds {
     Feeds::open(Some(dir.to_path_buf())).unwrap()
+}
+
+fn size(pixels: i32) -> FontSize {
+    FontSize::from_pixels(pixels).unwrap()
 }
 
 fn interval(minutes: i64) -> UpdateInterval {
@@ -30,11 +34,14 @@ fn a_fresh_database_yields_the_default_settings() {
     let feeds = open(dir.path());
 
     let settings = feeds.get_settings().unwrap();
-    assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
+    assert_eq!(settings.font_size, FontSize::DEFAULT);
     assert_eq!(settings.update_interval_minutes, UpdateInterval::DEFAULT);
     assert_eq!(settings.fetch_timeout_seconds, FetchTimeout::DEFAULT);
     assert_eq!(settings.appearance, Appearance::System);
-    assert!(settings.notifications_enabled);
+    assert_eq!(
+        settings.notifications_enabled,
+        NotificationsEnabled::ENABLED
+    );
 }
 
 #[test]
@@ -44,13 +51,16 @@ fn the_notification_preference_survives_a_restart() {
     {
         let feeds = open(dir.path());
         let mut settings = feeds.get_settings().unwrap();
-        settings.notifications_enabled = false;
+        settings.notifications_enabled = NotificationsEnabled::DISABLED;
         let saved = feeds.save_settings(&settings).unwrap();
-        assert!(!saved.notifications_enabled);
+        assert_eq!(saved.notifications_enabled, NotificationsEnabled::DISABLED);
     }
 
     let feeds = open(dir.path());
-    assert!(!feeds.get_settings().unwrap().notifications_enabled);
+    assert_eq!(
+        feeds.get_settings().unwrap().notifications_enabled,
+        NotificationsEnabled::DISABLED
+    );
     assert_eq!(
         feeds.store().get_setting(SETTING_NOTIFICATIONS).unwrap(),
         Some("false".to_string())
@@ -66,7 +76,10 @@ fn an_invalid_stored_notification_preference_falls_back_to_enabled() {
         .set_setting(SETTING_NOTIFICATIONS, "maybe")
         .unwrap();
 
-    assert!(feeds.get_settings().unwrap().notifications_enabled);
+    assert_eq!(
+        feeds.get_settings().unwrap().notifications_enabled,
+        NotificationsEnabled::ENABLED
+    );
 }
 
 #[test]
@@ -154,17 +167,23 @@ fn saved_settings_persist_interval_and_appearance_together() {
         settings.update_interval_minutes = interval(15);
         settings.fetch_timeout_seconds = timeout(45);
         settings.appearance = Appearance::Dark;
-        settings.notifications_enabled = false;
+        settings.notifications_enabled = NotificationsEnabled::DISABLED;
         expected = feeds.save_settings(&settings).unwrap();
         assert_eq!(expected.update_interval_minutes, interval(15));
         assert_eq!(expected.fetch_timeout_seconds, timeout(45));
         assert_eq!(expected.appearance, Appearance::Dark);
-        assert!(!expected.notifications_enabled);
+        assert_eq!(
+            expected.notifications_enabled,
+            NotificationsEnabled::DISABLED
+        );
         expected = feeds.get_settings().unwrap();
         assert_eq!(expected.update_interval_minutes, interval(15));
         assert_eq!(expected.fetch_timeout_seconds, timeout(45));
         assert_eq!(expected.appearance, Appearance::Dark);
-        assert!(!expected.notifications_enabled);
+        assert_eq!(
+            expected.notifications_enabled,
+            NotificationsEnabled::DISABLED
+        );
         assert_eq!(
             feeds.store().get_setting(SETTING_NOTIFICATIONS).unwrap(),
             Some("false".to_string())
@@ -176,7 +195,10 @@ fn saved_settings_persist_interval_and_appearance_together() {
     assert_eq!(settings.update_interval_minutes, interval(15));
     assert_eq!(settings.fetch_timeout_seconds, timeout(45));
     assert_eq!(settings.appearance, Appearance::Dark);
-    assert!(!settings.notifications_enabled);
+    assert_eq!(
+        settings.notifications_enabled,
+        NotificationsEnabled::DISABLED
+    );
     assert_eq!(
         feeds.store().get_setting(SETTING_APPEARANCE).unwrap(),
         Some("dark".to_string())
@@ -223,11 +245,11 @@ fn the_font_size_survives_a_restart() {
 
     {
         let feeds = open(dir.path());
-        assert_eq!(feeds.set_font_size(21).unwrap(), 21);
+        assert_eq!(feeds.set_font_size(21).unwrap(), size(21));
     }
 
     let feeds = open(dir.path());
-    assert_eq!(feeds.get_settings().unwrap().font_size, 21);
+    assert_eq!(feeds.get_settings().unwrap().font_size, size(21));
     assert_eq!(
         feeds.store().get_setting(SETTING_FONT_SIZE).unwrap(),
         Some("21".to_string())
@@ -241,9 +263,10 @@ fn a_font_size_below_the_minimum_is_rejected() {
 
     assert_eq!(
         feeds.set_font_size(MIN_FONT_SIZE - 1).unwrap(),
-        DEFAULT_FONT_SIZE
+        FontSize::DEFAULT
     );
-    assert_eq!(feeds.get_settings().unwrap().font_size, DEFAULT_FONT_SIZE);
+    assert_eq!(feeds.get_settings().unwrap().font_size, FontSize::DEFAULT);
+    assert_eq!(DEFAULT_FONT_SIZE, FontSize::DEFAULT.as_pixels());
 }
 
 #[test]

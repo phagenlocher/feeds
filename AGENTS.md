@@ -63,7 +63,7 @@ Agents may not use any other just commands.
 - Keep validation and normalization in the type or method that owns the
   invariant. Callers should use the validating constructor or helper rather
   than repeating its checks. For example, `UpdateInterval::from_minutes`
-  rejects invalid values and `normalize_update_interval` falls back with
+  rejects invalid values and `UpdateInterval::normalize` falls back with
   `unwrap_or_default` instead of reimplementing the minimum check.
 - Use newtypes when a primitive has a constrained meaning, so invalid values
   cannot silently enter the domain. Use one struct for values that are saved or

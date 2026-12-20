@@ -33,7 +33,7 @@ fn stored_setting(conn: &Connection, key: &str) -> Result<Option<String>> {
 /// Read the configured update interval from an open connection.
 fn stored_update_interval(conn: &Connection) -> Result<settings::UpdateInterval> {
     let raw = stored_setting(conn, settings::SETTING_UPDATE_INTERVAL)?;
-    Ok(settings::parse_update_interval(raw.as_deref()))
+    Ok(settings::UpdateInterval::parse(raw.as_deref()))
 }
 
 /// Write the update interval and shift existing feed schedules to the new
@@ -779,7 +779,7 @@ impl Store {
     /// Persist the automatic update interval and shift existing feed
     /// schedules to the new interval.
     pub fn set_update_interval(&self, minutes: i64) -> Result<settings::UpdateInterval> {
-        let interval = settings::normalize_update_interval(minutes);
+        let interval = settings::UpdateInterval::normalize(minutes);
         let mut conn = self.lock();
         let tx = conn.transaction()?;
         let interval = write_update_interval(&tx, interval)?;
@@ -797,7 +797,7 @@ impl Store {
     ///
     /// Tag colours live in their own table and are not written here.
     pub fn save_settings(&self, settings: &settings::Settings) -> Result<settings::Settings> {
-        let mut settings = settings.normalized();
+        let mut settings = settings.clone();
         let mut conn = self.lock();
         let tx = conn.transaction()?;
         settings.update_interval_minutes =
@@ -810,7 +810,10 @@ impl Store {
         tx.execute(
             "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![settings::SETTING_FONT_SIZE, settings.font_size.to_string()],
+            params![
+                settings::SETTING_FONT_SIZE,
+                settings.font_size.as_pixels().to_string()
+            ],
         )?;
         tx.execute(
             "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
@@ -825,17 +828,17 @@ impl Store {
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![
                 settings::SETTING_NOTIFICATIONS,
-                settings.notifications_enabled.to_string()
+                settings.notifications_enabled.is_enabled().to_string()
             ],
         )?;
         tx.commit()?;
         tracing::info!(
             "saved settings: font size {}, interval {} minute(s), timeout {} second(s), appearance {}, notifications {}",
-            settings.font_size,
+            settings.font_size.as_pixels(),
             settings.update_interval_minutes.as_minutes(),
             settings.fetch_timeout_seconds.as_seconds(),
             settings.appearance.as_str(),
-            settings.notifications_enabled
+            settings.notifications_enabled.is_enabled()
         );
         Ok(settings)
     }

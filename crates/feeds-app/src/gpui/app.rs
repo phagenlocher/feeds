@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use feeds_core::fuzzy::{self, MatchSpan};
-use feeds_core::settings::{FetchTimeout, UpdateInterval};
+use feeds_core::settings::{FetchTimeout, FontSize, NotificationsEnabled, UpdateInterval};
 use feeds_core::tags::default_color_for_tag;
 use feeds_core::{Appearance, DiscoveredFeed, FeedNode, Settings, TagColors, TagFilter};
 use futures::StreamExt;
@@ -94,7 +94,7 @@ pub struct AppRoot {
     color_tag: Option<String>,
     appearance_picker: Option<Entity<AppearancePicker>>,
     appearance_pref: Rc<Cell<Appearance>>,
-    notifications_enabled: Rc<Cell<bool>>,
+    notifications_enabled: Rc<Cell<NotificationsEnabled>>,
     settings: Settings,
     tag_colors: TagColors,
     tags: Vec<String>,
@@ -123,7 +123,7 @@ impl AppRoot {
         settings: Settings,
         tag_colors: TagColors,
     ) -> Self {
-        let base_font_size = f32::from(i16::try_from(settings.font_size).unwrap_or(14));
+        let base_font_size = f32::from(i16::try_from(settings.font_size.as_pixels()).unwrap_or(14));
         let appearance = settings.appearance;
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Filter entries…"));
         let add_input = cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com"));
@@ -897,7 +897,7 @@ impl AppRoot {
             UpdateEvent::Finished(report) => {
                 self.status.busy = false;
                 self.status.progress = None;
-                if self.settings.notifications_enabled
+                if self.settings.notifications_enabled.is_enabled()
                     && let Some(message) =
                         new_entries_message(report.new_entries, report.feeds_with_new_entries)
                 {
@@ -995,11 +995,14 @@ impl AppRoot {
     )]
     fn zoom(&mut self, delta: Option<i32>, cx: &mut Context<'_, Self>) {
         let next = match delta {
-            None => 14,
-            Some(delta) => (self.settings.font_size + delta).max(6),
+            None => FontSize::DEFAULT,
+            Some(delta) => {
+                FontSize::from_pixels(self.settings.font_size.as_pixels().saturating_add(delta))
+                    .unwrap_or(FontSize::MIN)
+            }
         };
         self.settings.font_size = next;
-        let size = next as f32;
+        let size = next.as_pixels() as f32;
         Theme::update(cx, |theme| theme.font_size = px(size));
         let settings = self.settings.clone();
         let services = self.services.clone();
@@ -1617,10 +1620,10 @@ impl AppRoot {
                         )
                         .child(
                             Checkbox::new("settings-notifications")
-                                .checked(notifications.get())
+                                .checked(notifications.get().is_enabled())
                                 .label("Enable desktop notifications")
                                 .on_click(move |checked, _, cx| {
-                                    notifications.set(*checked);
+                                    notifications.set(NotificationsEnabled::new(*checked));
                                     notifications_view.update(cx, |_, cx| cx.notify());
                                 }),
                         )

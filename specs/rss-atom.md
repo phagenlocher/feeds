@@ -295,6 +295,20 @@ notification preference are read from the `app_settings` table
 **And** a missing or invalid appearance falls back to System
 **And** a missing or invalid notification preference falls back to enabled
 
+**Scenario: a font size is a validated newtype**
+**Given** a string or pixel count from storage or user input
+**When** a `FontSize` is parsed or normalized
+**Then** values below the minimum fall back to the default font size
+**And** the stored setting and `Settings::font_size` use the newtype rather
+than a raw pixel count
+
+**Scenario: the notification preference is a newtype**
+**Given** a stored notification preference
+**When** a `NotificationsEnabled` is parsed
+**Then** a missing or invalid preference falls back to enabled
+**And** the stored setting and `Settings::notifications_enabled` use the newtype
+rather than a bool
+
 **Scenario: an update interval is a validated newtype**
 **Given** a string or minute count from storage or user input
 **When** an `UpdateInterval` is parsed or normalized

@@ -54,24 +54,136 @@ impl Appearance {
             Self::System => "system",
         }
     }
-}
 
-/// Parse a stored appearance preference, falling back to the system
-/// appearance when missing or invalid.
-#[must_use]
-pub fn parse_appearance(raw: Option<&str>) -> Appearance {
-    match raw {
-        Some("light") => Appearance::Light,
-        Some("dark") => Appearance::Dark,
-        _ => Appearance::System,
+    /// Parse a stored appearance preference, falling back to the system
+    /// appearance when missing or invalid.
+    #[must_use]
+    pub fn parse(raw: Option<&str>) -> Self {
+        match raw {
+            Some("light") => Self::Light,
+            Some("dark") => Self::Dark,
+            _ => Self::System,
+        }
     }
 }
 
-/// Parse a stored notification preference, falling back to enabled when
-/// missing or invalid.
-#[must_use]
-pub fn parse_notifications_enabled(raw: Option<&str>) -> bool {
-    raw != Some("false")
+/// Whether desktop notifications are enabled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotificationsEnabled(bool);
+
+impl NotificationsEnabled {
+    /// Notifications are enabled.
+    pub const ENABLED: Self = Self(true);
+    /// Notifications are disabled.
+    pub const DISABLED: Self = Self(false);
+
+    /// Build a preference from a boolean flag.
+    #[must_use]
+    pub const fn new(enabled: bool) -> Self {
+        Self(enabled)
+    }
+
+    /// Whether notifications are enabled.
+    #[must_use]
+    pub const fn is_enabled(self) -> bool {
+        self.0
+    }
+
+    /// Parse a stored notification preference, falling back to enabled when
+    /// missing or invalid.
+    #[must_use]
+    pub fn parse(raw: Option<&str>) -> Self {
+        if raw == Some("false") {
+            Self::DISABLED
+        } else {
+            Self::ENABLED
+        }
+    }
+}
+
+impl Default for NotificationsEnabled {
+    fn default() -> Self {
+        Self::ENABLED
+    }
+}
+
+impl Serialize for NotificationsEnabled {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bool(self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for NotificationsEnabled {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self(bool::deserialize(deserializer)?))
+    }
+}
+
+/// A validated application font size, stored in CSS pixels.
+///
+/// Values below [`MIN_FONT_SIZE`] are rejected by
+/// [`FontSize::from_pixels`] and normalized to the default when parsed from
+/// stored input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FontSize(i32);
+
+impl FontSize {
+    /// The smallest usable font size.
+    pub const MIN: Self = Self(MIN_FONT_SIZE);
+    /// The default font size.
+    pub const DEFAULT: Self = Self(DEFAULT_FONT_SIZE);
+
+    /// Build a font size from a pixel count, rejecting values below the
+    /// minimum.
+    #[must_use]
+    pub const fn from_pixels(pixels: i32) -> Option<Self> {
+        if pixels < MIN_FONT_SIZE {
+            None
+        } else {
+            Some(Self(pixels))
+        }
+    }
+
+    /// The font size in CSS pixels.
+    #[must_use]
+    pub const fn as_pixels(self) -> i32 {
+        self.0
+    }
+
+    /// Fall back to the default font size when `pixels` is not valid.
+    #[must_use]
+    pub fn normalize(pixels: i32) -> Self {
+        Self::from_pixels(pixels).unwrap_or_default()
+    }
+
+    /// Parse a stored font size, falling back to the default when missing,
+    /// invalid, or below the minimum.
+    #[must_use]
+    pub fn parse(raw: Option<&str>) -> Self {
+        let pixels = raw
+            .and_then(|raw| raw.parse::<i32>().ok())
+            .unwrap_or(DEFAULT_FONT_SIZE);
+        Self::normalize(pixels)
+    }
+}
+
+impl Default for FontSize {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl Serialize for FontSize {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_i32(self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for FontSize {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let pixels = i32::deserialize(deserializer)?;
+        Ok(Self::normalize(pixels))
+    }
 }
 
 /// A validated automatic update interval, stored as whole minutes.
@@ -110,6 +222,22 @@ impl UpdateInterval {
     pub fn duration_since(self, earlier: Self) -> ChronoDuration {
         ChronoDuration::try_minutes(self.0 - earlier.0).unwrap_or_default()
     }
+
+    /// Fall back to the default interval when `minutes` is not valid.
+    #[must_use]
+    pub fn normalize(minutes: i64) -> Self {
+        Self::from_minutes(minutes).unwrap_or_default()
+    }
+
+    /// Parse a stored update interval, falling back to the default when
+    /// missing, invalid, or below the minimum.
+    #[must_use]
+    pub fn parse(raw: Option<&str>) -> Self {
+        let minutes = raw
+            .and_then(|raw| raw.parse::<i64>().ok())
+            .unwrap_or(DEFAULT_UPDATE_INTERVAL_MINUTES);
+        Self::normalize(minutes)
+    }
 }
 
 impl Default for UpdateInterval {
@@ -127,7 +255,7 @@ impl Serialize for UpdateInterval {
 impl<'de> Deserialize<'de> for UpdateInterval {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let minutes = i64::deserialize(deserializer)?;
-        Ok(normalize_update_interval(minutes))
+        Ok(Self::normalize(minutes))
     }
 }
 
@@ -168,6 +296,22 @@ impl FetchTimeout {
         let seconds = u64::try_from(self.0).unwrap_or(DEFAULT_FETCH_TIMEOUT_SECONDS.unsigned_abs());
         Duration::from_secs(seconds)
     }
+
+    /// Fall back to the default timeout when `seconds` is not valid.
+    #[must_use]
+    pub fn normalize(seconds: i64) -> Self {
+        Self::from_seconds(seconds).unwrap_or_default()
+    }
+
+    /// Parse a stored feed fetch timeout, falling back to the default when
+    /// missing, invalid, or below the minimum.
+    #[must_use]
+    pub fn parse(raw: Option<&str>) -> Self {
+        let seconds = raw
+            .and_then(|raw| raw.parse::<i64>().ok())
+            .unwrap_or(DEFAULT_FETCH_TIMEOUT_SECONDS);
+        Self::normalize(seconds)
+    }
 }
 
 impl Default for FetchTimeout {
@@ -185,7 +329,7 @@ impl Serialize for FetchTimeout {
 impl<'de> Deserialize<'de> for FetchTimeout {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let seconds = i64::deserialize(deserializer)?;
-        Ok(normalize_fetch_timeout(seconds))
+        Ok(Self::normalize(seconds))
     }
 }
 
@@ -193,46 +337,30 @@ impl<'de> Deserialize<'de> for FetchTimeout {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     /// Application font size in CSS pixels.
-    #[serde(default = "default_font_size")]
-    pub font_size: i32,
+    #[serde(default)]
+    pub font_size: FontSize,
     /// Automatic update interval in minutes.
-    #[serde(default = "default_update_interval")]
+    #[serde(default)]
     pub update_interval_minutes: UpdateInterval,
     /// Feed fetch timeout in seconds.
-    #[serde(default = "default_fetch_timeout")]
+    #[serde(default)]
     pub fetch_timeout_seconds: FetchTimeout,
     /// Preferred colour scheme.
     #[serde(default)]
     pub appearance: Appearance,
     /// Whether desktop notifications are shown for completed updates.
-    #[serde(default = "default_notifications_enabled")]
-    pub notifications_enabled: bool,
-}
-
-fn default_font_size() -> i32 {
-    DEFAULT_FONT_SIZE
-}
-
-fn default_notifications_enabled() -> bool {
-    true
-}
-
-fn default_update_interval() -> UpdateInterval {
-    UpdateInterval::DEFAULT
-}
-
-fn default_fetch_timeout() -> FetchTimeout {
-    FetchTimeout::DEFAULT
+    #[serde(default)]
+    pub notifications_enabled: NotificationsEnabled,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            font_size: DEFAULT_FONT_SIZE,
+            font_size: FontSize::DEFAULT,
             update_interval_minutes: UpdateInterval::DEFAULT,
             fetch_timeout_seconds: FetchTimeout::DEFAULT,
             appearance: Appearance::System,
-            notifications_enabled: true,
+            notifications_enabled: NotificationsEnabled::ENABLED,
         }
     }
 }
@@ -240,11 +368,11 @@ impl Default for Settings {
 impl Settings {
     /// Build settings from their stored parts.
     pub fn new(
-        font_size: i32,
+        font_size: FontSize,
         update_interval_minutes: UpdateInterval,
         fetch_timeout_seconds: FetchTimeout,
         appearance: Appearance,
-        notifications_enabled: bool,
+        notifications_enabled: NotificationsEnabled,
     ) -> Self {
         Self {
             font_size,
@@ -254,51 +382,6 @@ impl Settings {
             notifications_enabled,
         }
     }
-
-    /// Return the settings with the font size clamped to a usable value.
-    ///
-    /// A font size below [`MIN_FONT_SIZE`] is not usable and falls back to
-    /// [`DEFAULT_FONT_SIZE`].
-    #[must_use]
-    pub fn normalized(&self) -> Self {
-        let mut settings = self.clone();
-        if settings.font_size < MIN_FONT_SIZE {
-            settings.font_size = DEFAULT_FONT_SIZE;
-        }
-        settings
-    }
-}
-
-/// Fall back to the default interval when `minutes` is not valid.
-#[must_use]
-pub fn normalize_update_interval(minutes: i64) -> UpdateInterval {
-    UpdateInterval::from_minutes(minutes).unwrap_or_default()
-}
-
-/// Parse a stored update interval, falling back to the default when missing,
-/// invalid, or below the minimum.
-#[must_use]
-pub fn parse_update_interval(raw: Option<&str>) -> UpdateInterval {
-    let minutes = raw
-        .and_then(|raw| raw.parse::<i64>().ok())
-        .unwrap_or(DEFAULT_UPDATE_INTERVAL_MINUTES);
-    normalize_update_interval(minutes)
-}
-
-/// Fall back to the default timeout when `seconds` is not valid.
-#[must_use]
-pub fn normalize_fetch_timeout(seconds: i64) -> FetchTimeout {
-    FetchTimeout::from_seconds(seconds).unwrap_or_default()
-}
-
-/// Parse a stored feed fetch timeout, falling back to the default when
-/// missing, invalid, or below the minimum.
-#[must_use]
-pub fn parse_fetch_timeout(raw: Option<&str>) -> FetchTimeout {
-    let seconds = raw
-        .and_then(|raw| raw.parse::<i64>().ok())
-        .unwrap_or(DEFAULT_FETCH_TIMEOUT_SECONDS);
-    normalize_fetch_timeout(seconds)
 }
 
 /// Duration for a normalized update interval, guarding against values that
@@ -320,6 +403,10 @@ pub fn next_update_time(now: DateTime<Utc>, interval: UpdateInterval) -> DateTim
 mod tests {
     use super::*;
 
+    fn size(pixels: i32) -> FontSize {
+        FontSize::from_pixels(pixels).expect("test font sizes are valid")
+    }
+
     fn interval(minutes: i64) -> UpdateInterval {
         UpdateInterval::from_minutes(minutes).expect("test intervals are valid")
     }
@@ -331,55 +418,86 @@ mod tests {
     #[test]
     fn defaults_are_sane() {
         let settings = Settings::default();
-        assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
+        assert_eq!(settings.font_size, FontSize::DEFAULT);
         assert_eq!(settings.update_interval_minutes, UpdateInterval::DEFAULT);
         assert_eq!(settings.fetch_timeout_seconds, FetchTimeout::DEFAULT);
         assert_eq!(settings.appearance, Appearance::System);
-        assert!(settings.notifications_enabled);
+        assert_eq!(
+            settings.notifications_enabled,
+            NotificationsEnabled::ENABLED
+        );
     }
 
     #[test]
     fn new_keeps_the_given_values() {
-        let settings = Settings::new(15, interval(30), timeout(45), Appearance::Dark, false);
-        assert_eq!(settings.font_size, 15);
+        let settings = Settings::new(
+            size(15),
+            interval(30),
+            timeout(45),
+            Appearance::Dark,
+            NotificationsEnabled::DISABLED,
+        );
+        assert_eq!(settings.font_size, size(15));
         assert_eq!(settings.update_interval_minutes, interval(30));
         assert_eq!(settings.fetch_timeout_seconds, timeout(45));
         assert_eq!(settings.appearance, Appearance::Dark);
-        assert!(!settings.notifications_enabled);
+        assert_eq!(
+            settings.notifications_enabled,
+            NotificationsEnabled::DISABLED
+        );
     }
 
     #[test]
     fn a_too_small_font_size_falls_back_to_the_default() {
-        let settings =
-            Settings::new(2, interval(30), timeout(45), Appearance::System, true).normalized();
-        assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
+        assert_eq!(FontSize::normalize(MIN_FONT_SIZE - 1), FontSize::DEFAULT);
     }
 
     #[test]
     fn a_usable_font_size_is_kept() {
-        let settings = Settings::new(
-            MIN_FONT_SIZE,
-            interval(30),
-            timeout(45),
-            Appearance::System,
-            true,
-        )
-        .normalized();
-        assert_eq!(settings.font_size, MIN_FONT_SIZE);
+        assert_eq!(FontSize::normalize(MIN_FONT_SIZE), size(MIN_FONT_SIZE));
+    }
+
+    #[test]
+    fn stored_font_sizes_fall_back_to_the_default() {
+        assert_eq!(FontSize::parse(None), FontSize::DEFAULT);
+        assert_eq!(FontSize::parse(Some("nope")), FontSize::DEFAULT);
+        assert_eq!(FontSize::parse(Some("0")), FontSize::DEFAULT);
+        assert_eq!(FontSize::parse(Some("18")), size(18));
+    }
+
+    #[test]
+    fn font_sizes_reject_values_below_the_minimum() {
+        assert_eq!(FontSize::from_pixels(MIN_FONT_SIZE - 1), None);
+        assert_eq!(
+            FontSize::from_pixels(MIN_FONT_SIZE),
+            Some(size(MIN_FONT_SIZE))
+        );
     }
 
     #[test]
     fn stored_notifications_fall_back_to_enabled() {
-        assert!(parse_notifications_enabled(None));
-        assert!(parse_notifications_enabled(Some("nope")));
-        assert!(parse_notifications_enabled(Some("true")));
-        assert!(!parse_notifications_enabled(Some("false")));
+        assert_eq!(
+            NotificationsEnabled::parse(None),
+            NotificationsEnabled::ENABLED
+        );
+        assert_eq!(
+            NotificationsEnabled::parse(Some("nope")),
+            NotificationsEnabled::ENABLED
+        );
+        assert_eq!(
+            NotificationsEnabled::parse(Some("true")),
+            NotificationsEnabled::ENABLED
+        );
+        assert_eq!(
+            NotificationsEnabled::parse(Some("false")),
+            NotificationsEnabled::DISABLED
+        );
     }
 
     #[test]
     fn a_too_small_update_interval_falls_back_to_the_default() {
         assert_eq!(
-            normalize_update_interval(MIN_UPDATE_INTERVAL_MINUTES - 1),
+            UpdateInterval::normalize(MIN_UPDATE_INTERVAL_MINUTES - 1),
             UpdateInterval::DEFAULT
         );
     }
@@ -387,33 +505,33 @@ mod tests {
     #[test]
     fn a_usable_update_interval_is_kept() {
         assert_eq!(
-            normalize_update_interval(MIN_UPDATE_INTERVAL_MINUTES),
+            UpdateInterval::normalize(MIN_UPDATE_INTERVAL_MINUTES),
             interval(MIN_UPDATE_INTERVAL_MINUTES)
         );
     }
 
     #[test]
     fn stored_appearances_parse_and_fall_back_to_system() {
-        assert_eq!(parse_appearance(Some("light")), Appearance::Light);
-        assert_eq!(parse_appearance(Some("dark")), Appearance::Dark);
-        assert_eq!(parse_appearance(Some("system")), Appearance::System);
-        assert_eq!(parse_appearance(Some("sepia")), Appearance::System);
-        assert_eq!(parse_appearance(None), Appearance::System);
+        assert_eq!(Appearance::parse(Some("light")), Appearance::Light);
+        assert_eq!(Appearance::parse(Some("dark")), Appearance::Dark);
+        assert_eq!(Appearance::parse(Some("system")), Appearance::System);
+        assert_eq!(Appearance::parse(Some("sepia")), Appearance::System);
+        assert_eq!(Appearance::parse(None), Appearance::System);
     }
 
     #[test]
     fn appearance_values_round_trip_through_their_names() {
         for appearance in [Appearance::Light, Appearance::Dark, Appearance::System] {
-            assert_eq!(parse_appearance(Some(appearance.as_str())), appearance);
+            assert_eq!(Appearance::parse(Some(appearance.as_str())), appearance);
         }
     }
 
     #[test]
     fn stored_update_intervals_fall_back_to_the_default() {
-        assert_eq!(parse_update_interval(None), UpdateInterval::DEFAULT);
-        assert_eq!(parse_update_interval(Some("nope")), UpdateInterval::DEFAULT);
-        assert_eq!(parse_update_interval(Some("0")), UpdateInterval::DEFAULT);
-        assert_eq!(parse_update_interval(Some("15")), interval(15));
+        assert_eq!(UpdateInterval::parse(None), UpdateInterval::DEFAULT);
+        assert_eq!(UpdateInterval::parse(Some("nope")), UpdateInterval::DEFAULT);
+        assert_eq!(UpdateInterval::parse(Some("0")), UpdateInterval::DEFAULT);
+        assert_eq!(UpdateInterval::parse(Some("15")), interval(15));
     }
 
     #[test]
@@ -430,10 +548,10 @@ mod tests {
 
     #[test]
     fn stored_fetch_timeouts_fall_back_to_the_default() {
-        assert_eq!(parse_fetch_timeout(None), FetchTimeout::DEFAULT);
-        assert_eq!(parse_fetch_timeout(Some("nope")), FetchTimeout::DEFAULT);
-        assert_eq!(parse_fetch_timeout(Some("0")), FetchTimeout::DEFAULT);
-        assert_eq!(parse_fetch_timeout(Some("45")), timeout(45));
+        assert_eq!(FetchTimeout::parse(None), FetchTimeout::DEFAULT);
+        assert_eq!(FetchTimeout::parse(Some("nope")), FetchTimeout::DEFAULT);
+        assert_eq!(FetchTimeout::parse(Some("0")), FetchTimeout::DEFAULT);
+        assert_eq!(FetchTimeout::parse(Some("45")), timeout(45));
     }
 
     #[test]

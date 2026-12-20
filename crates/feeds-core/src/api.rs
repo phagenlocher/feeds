@@ -231,51 +231,48 @@ impl Feeds {
 
     /// The application settings, read from the database.
     pub fn get_settings(&self) -> Result<Settings> {
-        let font_size = match self.store.get_setting(settings::SETTING_FONT_SIZE)? {
-            Some(raw) => raw.parse::<i32>().unwrap_or(settings::DEFAULT_FONT_SIZE),
-            None => settings::DEFAULT_FONT_SIZE,
-        };
-        let update_interval_minutes = settings::parse_update_interval(
+        let font_size = settings::FontSize::parse(
+            self.store
+                .get_setting(settings::SETTING_FONT_SIZE)?
+                .as_deref(),
+        );
+        let update_interval_minutes = settings::UpdateInterval::parse(
             self.store
                 .get_setting(settings::SETTING_UPDATE_INTERVAL)?
                 .as_deref(),
         );
-        let fetch_timeout_seconds = settings::parse_fetch_timeout(
+        let fetch_timeout_seconds = settings::FetchTimeout::parse(
             self.store
                 .get_setting(settings::SETTING_FETCH_TIMEOUT)?
                 .as_deref(),
         );
-        let appearance = settings::parse_appearance(
+        let appearance = settings::Appearance::parse(
             self.store
                 .get_setting(settings::SETTING_APPEARANCE)?
                 .as_deref(),
         );
-        let notifications_enabled = settings::parse_notifications_enabled(
+        let notifications_enabled = settings::NotificationsEnabled::parse(
             self.store
                 .get_setting(settings::SETTING_NOTIFICATIONS)?
                 .as_deref(),
         );
-        let settings = Settings::new(
+        Ok(Settings::new(
             font_size,
             update_interval_minutes,
             fetch_timeout_seconds,
             appearance,
             notifications_enabled,
-        );
-        Ok(settings.normalized())
+        ))
     }
 
     /// Persist the application font size.
     ///
-    /// Returns the stored value, which is clamped to a usable size.
-    pub fn set_font_size(&self, size: i32) -> Result<i32> {
-        let size = if size < settings::MIN_FONT_SIZE {
-            settings::DEFAULT_FONT_SIZE
-        } else {
-            size
-        };
+    /// Returns the stored value, which falls back to the default when below
+    /// the minimum.
+    pub fn set_font_size(&self, pixels: i32) -> Result<settings::FontSize> {
+        let size = settings::FontSize::normalize(pixels);
         self.store
-            .set_setting(settings::SETTING_FONT_SIZE, &size.to_string())?;
+            .set_setting(settings::SETTING_FONT_SIZE, &size.as_pixels().to_string())?;
         Ok(size)
     }
 
@@ -472,7 +469,7 @@ mod tests {
     fn settings_default_to_the_default_font_size() {
         let (_dir, feeds) = feeds();
         let settings = feeds.get_settings().unwrap();
-        assert_eq!(settings.font_size, settings::DEFAULT_FONT_SIZE);
+        assert_eq!(settings.font_size, settings::FontSize::DEFAULT);
         assert_eq!(
             settings.update_interval_minutes,
             settings::UpdateInterval::DEFAULT
@@ -503,8 +500,9 @@ mod tests {
     #[test]
     fn the_font_size_is_stored_in_the_database() {
         let (_dir, feeds) = feeds();
-        assert_eq!(feeds.set_font_size(21).unwrap(), 21);
-        assert_eq!(feeds.get_settings().unwrap().font_size, 21);
+        let size = settings::FontSize::from_pixels(21).unwrap();
+        assert_eq!(feeds.set_font_size(21).unwrap(), size);
+        assert_eq!(feeds.get_settings().unwrap().font_size, size);
         assert_eq!(
             feeds
                 .store()
@@ -519,11 +517,11 @@ mod tests {
         let (_dir, feeds) = feeds();
         assert_eq!(
             feeds.set_font_size(settings::MIN_FONT_SIZE - 1).unwrap(),
-            settings::DEFAULT_FONT_SIZE
+            settings::FontSize::DEFAULT
         );
         assert_eq!(
             feeds.get_settings().unwrap().font_size,
-            settings::DEFAULT_FONT_SIZE
+            settings::FontSize::DEFAULT
         );
     }
 
