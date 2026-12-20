@@ -479,8 +479,10 @@ tag's color lives in `tag_colors`.
 `TagFilter` is `All | Untagged | Tags(Vec<String>)` (OR semantics for tags).
 
 > **Note:** the connection is wrapped in a `std::sync::Mutex`, which is *not*
-> reentrant. `apply_update` counts inserted entries inside the same transaction
-> rather than re-locking.
+> reentrant. `apply_update` inserts new entries and updates only changed
+> metadata in the same transaction, counting new entries from successful
+> inserts rather than scanning the feed with `COUNT(*)`. Unchanged entry rows
+> are left untouched.
 
 ### Updating
 

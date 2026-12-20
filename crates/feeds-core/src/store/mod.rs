@@ -599,36 +599,54 @@ impl Store {
         let tx = conn.transaction()?;
         let interval_minutes = stored_update_interval(&tx)?;
 
-        let before: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM entries WHERE feed = ?1",
-            params![url],
-            |r| r.get(0),
-        )?;
-
-        for entry in &parsed.entries {
-            let recent_sort = entry.published.or(entry.updated).unwrap_or(now);
-            tx.execute(
+        let mut new_entries = 0usize;
+        {
+            let mut insert = tx.prepare_cached(
                 "INSERT INTO entries
                      (id, feed, title, link, updated, published, author, read, read_modified, added, recent_sort)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, NULL, ?8, ?9)
-                 ON CONFLICT(id, feed) DO UPDATE SET
-                     title = excluded.title,
-                     link = excluded.link,
-                     updated = excluded.updated,
-                     published = excluded.published,
-                     author = excluded.author",
-                params![
+                 ON CONFLICT(id, feed) DO NOTHING",
+            )?;
+            let mut update_metadata = tx.prepare_cached(
+                "UPDATE entries
+                 SET title = ?3, link = ?4, updated = ?5, published = ?6, author = ?7
+                 WHERE feed = ?1 AND id = ?2
+                   AND (title IS NOT ?3
+                     OR link IS NOT ?4
+                     OR updated IS NOT ?5
+                     OR published IS NOT ?6
+                     OR author IS NOT ?7)",
+            )?;
+            for entry in &parsed.entries {
+                let updated = entry.updated.map(|d| datetime::format(&d));
+                let published = entry.published.map(|d| datetime::format(&d));
+                let recent_sort =
+                    datetime::format(&entry.published.or(entry.updated).unwrap_or(now));
+                let inserted = insert.execute(params![
                     entry.id,
                     url,
                     entry.title,
                     entry.link,
-                    entry.updated.map(|d| datetime::format(&d)),
-                    entry.published.map(|d| datetime::format(&d)),
+                    updated,
+                    published,
                     entry.author,
                     now_s,
-                    datetime::format(&recent_sort),
-                ],
-            )?;
+                    recent_sort,
+                ])?;
+                if inserted > 0 {
+                    new_entries += 1;
+                } else {
+                    update_metadata.execute(params![
+                        url,
+                        entry.id,
+                        entry.title,
+                        entry.link,
+                        updated,
+                        published,
+                        entry.author,
+                    ])?;
+                }
+            }
         }
 
         tx.execute(
@@ -655,19 +673,12 @@ impl Store {
             ],
         )?;
 
-        // Count within the same transaction — the connection mutex is not
-        // reentrant, so we must not call `self.lock()` again while `tx` lives.
-        let after: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM entries WHERE feed = ?1",
-            params![url],
-            |r| r.get(0),
-        )?;
         tx.commit()?;
 
         Ok(UpdateOutcome {
             url: url.to_string(),
             title: parsed.title.clone(),
-            new_entries: usize::try_from((after - before).max(0)).unwrap_or_default(),
+            new_entries,
             total_entries: parsed.entries.len(),
             deferred_until: None,
         })
@@ -924,4 +935,224 @@ fn row_to_entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
         read: read != 0,
         author: author.unwrap_or_default(),
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::models::{ParsedEntry, ParsedFeed};
+
+    const FEED: &str = "https://example.com/feed";
+
+    type EntryColumns = (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+
+    fn at(raw: &str) -> DateTime<Utc> {
+        datetime::parse(raw).unwrap()
+    }
+
+    fn entry(id: &str, title: Option<&str>) -> ParsedEntry {
+        ParsedEntry {
+            id: id.to_string(),
+            title: title.map(str::to_string),
+            link: None,
+            updated: None,
+            published: None,
+            author: None,
+        }
+    }
+
+    fn parsed(entries: Vec<ParsedEntry>) -> ParsedFeed {
+        ParsedFeed {
+            title: Some("Example".to_string()),
+            link: None,
+            updated: None,
+            author: None,
+            version: "rss20".to_string(),
+            entries,
+        }
+    }
+
+    fn total_changes(store: &Store) -> i64 {
+        store
+            .lock()
+            .query_row("SELECT total_changes()", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    fn entry_columns(store: &Store, id: &str) -> EntryColumns {
+        store
+            .lock()
+            .query_row(
+                "SELECT title, link, updated, published, author
+                 FROM entries WHERE feed = ?1 AND id = ?2",
+                params![FEED, id],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn unchanged_entries_are_not_rewritten() {
+        let store = Store::open_in_memory().unwrap();
+        store.add_feed(FEED, true).unwrap();
+        let feed = parsed(vec![entry("a", Some("A")), entry("b", Some("B"))]);
+        let now = at("2026-01-01T00:00:00Z");
+
+        let before = total_changes(&store);
+        let first = store.apply_update(FEED, &feed, None, now).unwrap();
+        assert_eq!(first.new_entries, 2);
+        // Two inserted entries plus the feed row update.
+        assert_eq!(total_changes(&store) - before, 3);
+
+        let before = total_changes(&store);
+        let second = store.apply_update(FEED, &feed, None, now).unwrap();
+        assert_eq!(second.new_entries, 0);
+        // Only the feed row is written; the unchanged entries are untouched.
+        assert_eq!(total_changes(&store) - before, 1);
+    }
+
+    #[test]
+    fn only_new_and_changed_entries_are_written() {
+        let store = Store::open_in_memory().unwrap();
+        store.add_feed(FEED, true).unwrap();
+        store
+            .apply_update(
+                FEED,
+                &parsed(vec![
+                    entry("same", Some("Same")),
+                    entry("edit", Some("Old")),
+                ]),
+                None,
+                at("2026-01-01T00:00:00Z"),
+            )
+            .unwrap();
+        store.set_entry_read(FEED, "edit", true).unwrap();
+
+        let before_row: (i64, Option<String>, String, String) = store
+            .lock()
+            .query_row(
+                "SELECT read, read_modified, added, recent_sort
+                 FROM entries WHERE feed = ?1 AND id = ?2",
+                params![FEED, "edit"],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+
+        let before = total_changes(&store);
+        let outcome = store
+            .apply_update(
+                FEED,
+                &parsed(vec![
+                    entry("same", Some("Same")),
+                    entry("edit", Some("New")),
+                    entry("fresh", Some("Fresh")),
+                ]),
+                None,
+                at("2026-01-02T00:00:00Z"),
+            )
+            .unwrap();
+
+        assert_eq!(outcome.new_entries, 1);
+        assert_eq!(total_changes(&store) - before, 3);
+
+        let after_row: (i64, Option<String>, String, String) = store
+            .lock()
+            .query_row(
+                "SELECT read, read_modified, added, recent_sort
+                 FROM entries WHERE feed = ?1 AND id = ?2",
+                params![FEED, "edit"],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(after_row, before_row);
+        assert_eq!(entry_columns(&store, "edit").0.as_deref(), Some("New"));
+    }
+
+    #[test]
+    fn metadata_changes_handle_null_transitions() {
+        let store = Store::open_in_memory().unwrap();
+        store.add_feed(FEED, true).unwrap();
+        let now = at("2026-01-01T00:00:00Z");
+        let empty = entry("entry", None);
+        store
+            .apply_update(FEED, &parsed(vec![empty.clone()]), None, now)
+            .unwrap();
+
+        let before = total_changes(&store);
+        let outcome = store
+            .apply_update(FEED, &parsed(vec![empty.clone()]), None, now)
+            .unwrap();
+        assert_eq!(outcome.new_entries, 0);
+        assert_eq!(total_changes(&store) - before, 1);
+
+        let mut populated = empty;
+        populated.title = Some("Title".to_string());
+        populated.link = Some("https://example.com/entry".to_string());
+        populated.updated = Some(at("2026-01-01T01:00:00Z"));
+        populated.published = Some(at("2026-01-01T02:00:00Z"));
+        populated.author = Some("Alice".to_string());
+        let before = total_changes(&store);
+        store
+            .apply_update(FEED, &parsed(vec![populated.clone()]), None, now)
+            .unwrap();
+        assert_eq!(total_changes(&store) - before, 2);
+        assert_eq!(
+            entry_columns(&store, "entry"),
+            (
+                Some("Title".to_string()),
+                Some("https://example.com/entry".to_string()),
+                Some(datetime::format(&at("2026-01-01T01:00:00Z"))),
+                Some(datetime::format(&at("2026-01-01T02:00:00Z"))),
+                Some("Alice".to_string()),
+            )
+        );
+
+        let before = total_changes(&store);
+        store
+            .apply_update(FEED, &parsed(vec![entry("entry", None)]), None, now)
+            .unwrap();
+        assert_eq!(total_changes(&store) - before, 2);
+        assert_eq!(
+            entry_columns(&store, "entry"),
+            (None, None, None, None, None)
+        );
+    }
+
+    #[test]
+    fn duplicate_ids_in_one_update_count_once() {
+        let store = Store::open_in_memory().unwrap();
+        store.add_feed(FEED, true).unwrap();
+        let outcome = store
+            .apply_update(
+                FEED,
+                &parsed(vec![
+                    entry("duplicate", Some("First")),
+                    entry("duplicate", Some("Second")),
+                ]),
+                None,
+                at("2026-01-01T00:00:00Z"),
+            )
+            .unwrap();
+        assert_eq!(outcome.new_entries, 1);
+        assert_eq!(store.entry_count(FEED).unwrap(), 1);
+        assert_eq!(
+            entry_columns(&store, "duplicate").0.as_deref(),
+            Some("Second")
+        );
+    }
 }
