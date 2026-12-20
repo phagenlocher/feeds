@@ -16,17 +16,17 @@ use feeds_core::fuzzy::{self, MatchSpan};
 use feeds_core::settings::{FetchTimeout, FontSize, NotificationsEnabled, UpdateInterval};
 use feeds_core::tags::default_color_for_tag;
 use feeds_core::{Appearance, DiscoveredFeed, FeedNode, Settings, TagColors, TagFilter};
-use futures::StreamExt;
+use futures::StreamExt as _;
 use gpui_kit::component::{
     ActiveTheme as _, Colorize as _, IndexPath, Sizable as _, WindowExt as _,
-    button::{Button, ButtonVariants},
+    button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     color_picker::{ColorPicker, ColorPickerState},
     dialog::DialogEntrance,
     h_flex,
     input::{Input, InputEvent, InputState},
     list::{List, ListDelegate, ListEvent, ListItem, ListState},
-    menu::{ContextMenuExt, DropdownMenu},
+    menu::{ContextMenuExt as _, DropdownMenu as _},
     radio::{Radio, RadioGroup},
     status_bar::StatusBar,
     theme::{Theme, ThemeMode},

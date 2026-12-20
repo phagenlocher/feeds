@@ -19,8 +19,8 @@ mod title_bar;
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use clap::Parser;
-use futures::StreamExt;
+use clap::Parser as _;
+use futures::StreamExt as _;
 use gpui_kit::component::{Theme, TitleBar};
 use gpui_kit::*;
 

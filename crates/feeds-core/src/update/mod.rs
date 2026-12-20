@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use chrono::Utc;
-use futures::stream::{self, StreamExt};
+use futures::stream::{self, StreamExt as _};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 

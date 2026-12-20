@@ -30,7 +30,7 @@ pub fn acquire(activate: UnboundedSender<()>) -> std::io::Result<Option<Instance
 
 #[cfg(unix)]
 mod unix {
-    use std::io::{self, Write};
+    use std::io::{self, Write as _};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::PathBuf;
 

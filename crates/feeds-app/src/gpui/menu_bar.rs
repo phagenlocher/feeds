@@ -8,7 +8,7 @@
 use gpui_kit::base::actions::{SelectLeft, SelectRight};
 use gpui_kit::component::{
     Selectable as _, Sizable as _,
-    button::{Button, ButtonVariants},
+    button::{Button, ButtonVariants as _},
     h_flex,
     menu::{PopupMenu, PopupMenuItem},
 };
