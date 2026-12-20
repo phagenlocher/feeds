@@ -198,16 +198,16 @@ backend
 **Given** the main window
 **When** the user selects Feed → Settings
 **Then** a Settings dialog is shown with the current appearance (Light, Dark
-or System), automatic update interval in minutes and feed fetch timeout in
-seconds
+or System), whether desktop notifications are enabled, automatic update
+interval in minutes and feed fetch timeout in seconds
 **And** OK saves all settings and closes the dialog
 **And** Cancel and Escape close the dialog without saving
 
 **Scenario: a valid update interval is saved**
 **Given** the Settings dialog
 **When** the user enters a whole number of minutes of at least 1 and confirms
-**Then** the interval, fetch timeout and appearance are persisted together
-through `Feeds::save_settings`
+**Then** the interval, fetch timeout, appearance and notification preference
+are persisted together through `Feeds::save_settings`
 **And** the status bar reads “Settings saved”
 **And** the periodic update timer restarts with the new interval when it
 changed
@@ -225,6 +225,21 @@ changed
 **When** the user changes only the appearance and confirms
 **Then** the appearance is saved and applied
 **And** the periodic update timer is not restarted
+
+**Scenario: desktop notifications are disabled**
+**Given** the Settings dialog
+**When** the user unchecks “Enable desktop notifications” and confirms
+**Then** the preference is saved as disabled
+**And** completed updates show no desktop notifications
+**And** the status bar still reports update results
+**And** the periodic update timer is not restarted
+
+**Scenario: desktop notifications are re-enabled**
+**Given** desktop notifications are disabled
+**When** the user checks “Enable desktop notifications” and confirms
+**Then** the preference is saved as enabled
+**And** subsequent completed updates with new entries show desktop
+notifications again without restarting the application
 
 **Scenario: the appearance changes**
 **Given** the Settings dialog
@@ -387,6 +402,12 @@ rate-limited feeds in its result
 **Given** the user triggers an update for one feed
 **When** the update finishes with new entries
 **Then** no desktop notification is shown
+
+**Scenario: desktop notifications are disabled**
+**Given** desktop notifications are disabled in Settings
+**When** a manual multi-feed update finishes with new entries
+**Then** no desktop notification is shown
+**And** the status bar still reports the update result
 
 ### Theme
 
@@ -568,7 +589,7 @@ partial-ratio matching:
 | `tag_picker` / `manage_tags` | tag and manage-tag dialog content |
 | `color_picker` / `color_tag` | tag colour dialog |
 | `appearance_picker` | appearance selector in the Settings dialog |
-| `settings` | font size, update interval and appearance |
+| `settings` | font size, update interval, appearance and notification preference |
 | `tag_colors` | tag name to colour mapping, loaded separately from settings |
 | `tag_filter` / `show_tag_filter` | active tag filter and its toolbar visibility |
 | `search_state` | query, hidden set, highlight spans and generation |

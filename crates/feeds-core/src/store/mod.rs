@@ -820,13 +820,22 @@ impl Store {
                 settings.fetch_timeout_seconds.as_seconds().to_string()
             ],
         )?;
+        tx.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![
+                settings::SETTING_NOTIFICATIONS,
+                settings.notifications_enabled.to_string()
+            ],
+        )?;
         tx.commit()?;
         tracing::info!(
-            "saved settings: font size {}, interval {} minute(s), timeout {} second(s), appearance {}",
+            "saved settings: font size {}, interval {} minute(s), timeout {} second(s), appearance {}, notifications {}",
             settings.font_size,
             settings.update_interval_minutes.as_minutes(),
             settings.fetch_timeout_seconds.as_seconds(),
-            settings.appearance.as_str()
+            settings.appearance.as_str(),
+            settings.notifications_enabled
         );
         Ok(settings)
     }

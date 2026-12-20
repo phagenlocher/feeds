@@ -26,7 +26,8 @@ greater than zero (this includes feeds that answered `304 Not Modified`)
 **Scenario: a scheduled update stores new entries**
 **Given** a startup or periodic update inserts entries into at least one feed
 **When** the update finishes
-**Then** a desktop notification is shown
+**Then** a desktop notification is shown unless desktop notifications are
+disabled in Settings
 **And** its message reads `X new entries in Y feeds`, using singular nouns
 when `X` or `Y` is 1
 **And** `X` is the total number of inserted entries

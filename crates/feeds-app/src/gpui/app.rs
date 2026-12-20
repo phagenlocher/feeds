@@ -94,6 +94,7 @@ pub struct AppRoot {
     color_tag: Option<String>,
     appearance_picker: Option<Entity<AppearancePicker>>,
     appearance_pref: Rc<Cell<Appearance>>,
+    notifications_enabled: Rc<Cell<bool>>,
     settings: Settings,
     tag_colors: TagColors,
     tags: Vec<String>,
@@ -141,6 +142,7 @@ impl AppRoot {
         );
         let tree_sub = cx.subscribe(&tree, |this, _, event, cx| this.on_list_event(event, cx));
         let appearance_pref = Rc::new(Cell::new(settings.appearance));
+        let notifications_enabled = Rc::new(Cell::new(settings.notifications_enabled));
         let observer_pref = appearance_pref.clone();
         let theme_sub = window.observe_window_appearance(move |window, cx| {
             if observer_pref.get() == Appearance::System {
@@ -166,6 +168,7 @@ impl AppRoot {
             color_tag: None,
             appearance_picker: None,
             appearance_pref,
+            notifications_enabled,
             settings,
             tag_colors,
             tags: Vec::new(),
@@ -894,8 +897,9 @@ impl AppRoot {
             UpdateEvent::Finished(report) => {
                 self.status.busy = false;
                 self.status.progress = None;
-                if let Some(message) =
-                    new_entries_message(report.new_entries, report.feeds_with_new_entries)
+                if self.settings.notifications_enabled
+                    && let Some(message) =
+                        new_entries_message(report.new_entries, report.feeds_with_new_entries)
                 {
                     cx.background_spawn(async move {
                         desktop_notification::show_new_entries(&message);
@@ -1560,6 +1564,7 @@ impl AppRoot {
         settings.update_interval_minutes = interval;
         settings.fetch_timeout_seconds = timeout;
         settings.appearance = appearance;
+        settings.notifications_enabled = self.notifications_enabled.get();
         window.close_dialog(cx);
         self.save_settings(settings, cx);
     }
@@ -1585,12 +1590,17 @@ impl AppRoot {
         });
         let picker = cx.new(|_| AppearancePicker::new(self.settings.appearance));
         self.appearance_picker = Some(picker.clone());
+        self.notifications_enabled
+            .set(self.settings.notifications_enabled);
+        let notifications_enabled = self.notifications_enabled.clone();
         let input = self.dialog_input.clone();
         let timeout_input = self.fetch_timeout_input.clone();
         let this = cx.entity();
         let muted = cx.theme().muted_foreground;
         window.open_dialog(cx, move |dialog, _, _| {
             let view = this.clone();
+            let notifications = notifications_enabled.clone();
+            let notifications_view = this.clone();
             dialog
                 .entrance(DialogEntrance::None)
                 .line_height(relative(UI_LINE_HEIGHT))
@@ -1604,6 +1614,15 @@ impl AppRoot {
                                 .gap_1()
                                 .child(div().text_sm().text_color(muted).child("Appearance:"))
                                 .child(picker.clone()),
+                        )
+                        .child(
+                            Checkbox::new("settings-notifications")
+                                .checked(notifications.get())
+                                .label("Enable desktop notifications")
+                                .on_click(move |checked, _, cx| {
+                                    notifications.set(*checked);
+                                    notifications_view.update(cx, |_, cx| cx.notify());
+                                }),
                         )
                         .child(
                             v_flex()
@@ -1661,7 +1680,9 @@ impl AppRoot {
                         this.settings.update_interval_minutes = saved.update_interval_minutes;
                         this.settings.fetch_timeout_seconds = saved.fetch_timeout_seconds;
                         this.settings.appearance = saved.appearance;
+                        this.settings.notifications_enabled = saved.notifications_enabled;
                         this.appearance_pref.set(saved.appearance);
+                        this.notifications_enabled.set(saved.notifications_enabled);
                         if interval_changed {
                             this.schedule_next_periodic_check(cx);
                         }

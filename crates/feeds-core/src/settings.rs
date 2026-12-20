@@ -28,6 +28,8 @@ pub const SETTING_UPDATE_INTERVAL: &str = "update_interval_minutes";
 pub const SETTING_FETCH_TIMEOUT: &str = "fetch_timeout_seconds";
 /// Key of the appearance preference in the `app_settings` table.
 pub const SETTING_APPEARANCE: &str = "appearance";
+/// Key of the desktop-notification preference in the `app_settings` table.
+pub const SETTING_NOTIFICATIONS: &str = "notifications_enabled";
 
 /// The application's colour-scheme preference.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +65,13 @@ pub fn parse_appearance(raw: Option<&str>) -> Appearance {
         Some("dark") => Appearance::Dark,
         _ => Appearance::System,
     }
+}
+
+/// Parse a stored notification preference, falling back to enabled when
+/// missing or invalid.
+#[must_use]
+pub fn parse_notifications_enabled(raw: Option<&str>) -> bool {
+    raw != Some("false")
 }
 
 /// A validated automatic update interval, stored as whole minutes.
@@ -195,10 +204,17 @@ pub struct Settings {
     /// Preferred colour scheme.
     #[serde(default)]
     pub appearance: Appearance,
+    /// Whether desktop notifications are shown for completed updates.
+    #[serde(default = "default_notifications_enabled")]
+    pub notifications_enabled: bool,
 }
 
 fn default_font_size() -> i32 {
     DEFAULT_FONT_SIZE
+}
+
+fn default_notifications_enabled() -> bool {
+    true
 }
 
 fn default_update_interval() -> UpdateInterval {
@@ -216,6 +232,7 @@ impl Default for Settings {
             update_interval_minutes: UpdateInterval::DEFAULT,
             fetch_timeout_seconds: FetchTimeout::DEFAULT,
             appearance: Appearance::System,
+            notifications_enabled: true,
         }
     }
 }
@@ -227,12 +244,14 @@ impl Settings {
         update_interval_minutes: UpdateInterval,
         fetch_timeout_seconds: FetchTimeout,
         appearance: Appearance,
+        notifications_enabled: bool,
     ) -> Self {
         Self {
             font_size,
             update_interval_minutes,
             fetch_timeout_seconds,
             appearance,
+            notifications_enabled,
         }
     }
 
@@ -316,28 +335,45 @@ mod tests {
         assert_eq!(settings.update_interval_minutes, UpdateInterval::DEFAULT);
         assert_eq!(settings.fetch_timeout_seconds, FetchTimeout::DEFAULT);
         assert_eq!(settings.appearance, Appearance::System);
+        assert!(settings.notifications_enabled);
     }
 
     #[test]
     fn new_keeps_the_given_values() {
-        let settings = Settings::new(15, interval(30), timeout(45), Appearance::Dark);
+        let settings = Settings::new(15, interval(30), timeout(45), Appearance::Dark, false);
         assert_eq!(settings.font_size, 15);
         assert_eq!(settings.update_interval_minutes, interval(30));
         assert_eq!(settings.fetch_timeout_seconds, timeout(45));
         assert_eq!(settings.appearance, Appearance::Dark);
+        assert!(!settings.notifications_enabled);
     }
 
     #[test]
     fn a_too_small_font_size_falls_back_to_the_default() {
-        let settings = Settings::new(2, interval(30), timeout(45), Appearance::System).normalized();
+        let settings =
+            Settings::new(2, interval(30), timeout(45), Appearance::System, true).normalized();
         assert_eq!(settings.font_size, DEFAULT_FONT_SIZE);
     }
 
     #[test]
     fn a_usable_font_size_is_kept() {
-        let settings = Settings::new(MIN_FONT_SIZE, interval(30), timeout(45), Appearance::System)
-            .normalized();
+        let settings = Settings::new(
+            MIN_FONT_SIZE,
+            interval(30),
+            timeout(45),
+            Appearance::System,
+            true,
+        )
+        .normalized();
         assert_eq!(settings.font_size, MIN_FONT_SIZE);
+    }
+
+    #[test]
+    fn stored_notifications_fall_back_to_enabled() {
+        assert!(parse_notifications_enabled(None));
+        assert!(parse_notifications_enabled(Some("nope")));
+        assert!(parse_notifications_enabled(Some("true")));
+        assert!(!parse_notifications_enabled(Some("false")));
     }
 
     #[test]

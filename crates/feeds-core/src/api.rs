@@ -250,11 +250,17 @@ impl Feeds {
                 .get_setting(settings::SETTING_APPEARANCE)?
                 .as_deref(),
         );
+        let notifications_enabled = settings::parse_notifications_enabled(
+            self.store
+                .get_setting(settings::SETTING_NOTIFICATIONS)?
+                .as_deref(),
+        );
         let settings = Settings::new(
             font_size,
             update_interval_minutes,
             fetch_timeout_seconds,
             appearance,
+            notifications_enabled,
         );
         Ok(settings.normalized())
     }

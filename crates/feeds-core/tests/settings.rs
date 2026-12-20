@@ -5,8 +5,8 @@
 
 use feeds_core::settings::{
     DEFAULT_FONT_SIZE, FetchTimeout, MIN_FONT_SIZE, MIN_UPDATE_INTERVAL_MINUTES,
-    SETTING_APPEARANCE, SETTING_FETCH_TIMEOUT, SETTING_FONT_SIZE, SETTING_UPDATE_INTERVAL,
-    UpdateInterval,
+    SETTING_APPEARANCE, SETTING_FETCH_TIMEOUT, SETTING_FONT_SIZE, SETTING_NOTIFICATIONS,
+    SETTING_UPDATE_INTERVAL, UpdateInterval,
 };
 use feeds_core::{Appearance, Feeds};
 
@@ -34,6 +34,39 @@ fn a_fresh_database_yields_the_default_settings() {
     assert_eq!(settings.update_interval_minutes, UpdateInterval::DEFAULT);
     assert_eq!(settings.fetch_timeout_seconds, FetchTimeout::DEFAULT);
     assert_eq!(settings.appearance, Appearance::System);
+    assert!(settings.notifications_enabled);
+}
+
+#[test]
+fn the_notification_preference_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+
+    {
+        let feeds = open(dir.path());
+        let mut settings = feeds.get_settings().unwrap();
+        settings.notifications_enabled = false;
+        let saved = feeds.save_settings(&settings).unwrap();
+        assert!(!saved.notifications_enabled);
+    }
+
+    let feeds = open(dir.path());
+    assert!(!feeds.get_settings().unwrap().notifications_enabled);
+    assert_eq!(
+        feeds.store().get_setting(SETTING_NOTIFICATIONS).unwrap(),
+        Some("false".to_string())
+    );
+}
+
+#[test]
+fn an_invalid_stored_notification_preference_falls_back_to_enabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let feeds = open(dir.path());
+    feeds
+        .store()
+        .set_setting(SETTING_NOTIFICATIONS, "maybe")
+        .unwrap();
+
+    assert!(feeds.get_settings().unwrap().notifications_enabled);
 }
 
 #[test]
@@ -121,14 +154,21 @@ fn saved_settings_persist_interval_and_appearance_together() {
         settings.update_interval_minutes = interval(15);
         settings.fetch_timeout_seconds = timeout(45);
         settings.appearance = Appearance::Dark;
+        settings.notifications_enabled = false;
         expected = feeds.save_settings(&settings).unwrap();
         assert_eq!(expected.update_interval_minutes, interval(15));
         assert_eq!(expected.fetch_timeout_seconds, timeout(45));
         assert_eq!(expected.appearance, Appearance::Dark);
+        assert!(!expected.notifications_enabled);
         expected = feeds.get_settings().unwrap();
         assert_eq!(expected.update_interval_minutes, interval(15));
         assert_eq!(expected.fetch_timeout_seconds, timeout(45));
         assert_eq!(expected.appearance, Appearance::Dark);
+        assert!(!expected.notifications_enabled);
+        assert_eq!(
+            feeds.store().get_setting(SETTING_NOTIFICATIONS).unwrap(),
+            Some("false".to_string())
+        );
     }
 
     let feeds = open(dir.path());
@@ -136,6 +176,7 @@ fn saved_settings_persist_interval_and_appearance_together() {
     assert_eq!(settings.update_interval_minutes, interval(15));
     assert_eq!(settings.fetch_timeout_seconds, timeout(45));
     assert_eq!(settings.appearance, Appearance::Dark);
+    assert!(!settings.notifications_enabled);
     assert_eq!(
         feeds.store().get_setting(SETTING_APPEARANCE).unwrap(),
         Some("dark".to_string())

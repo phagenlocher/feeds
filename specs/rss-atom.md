@@ -284,8 +284,8 @@ Tag **colors** are stored in the `tag_colors` table of the database.
 **Scenario: the settings are read**
 **Given** a database
 **When** `Feeds::get_settings` is called
-**Then** the font size, update interval, feed fetch timeout and appearance are
-read from the `app_settings` table
+**Then** the font size, update interval, feed fetch timeout, appearance and
+notification preference are read from the `app_settings` table
 **And** a font size that was never stored falls back to 14 px
 **And** a stored font size below 6 px falls back to 14 px
 **And** an update interval that was never stored falls back to 60 minutes
@@ -293,6 +293,7 @@ read from the `app_settings` table
 **And** a feed fetch timeout that was never stored falls back to 30 seconds
 **And** a stored feed fetch timeout below 1 second falls back to 30 seconds
 **And** a missing or invalid appearance falls back to System
+**And** a missing or invalid notification preference falls back to enabled
 
 **Scenario: an update interval is a validated newtype**
 **Given** a string or minute count from storage or user input
@@ -332,12 +333,13 @@ the application
 between the old and new interval
 
 **Scenario: settings are saved together**
-**Given** a `Settings` value with an update interval, fetch timeout and
-appearance
+**Given** a `Settings` value with an update interval, fetch timeout, appearance
+and notification preference
 **When** `Feeds::save_settings` is called with it
 **Then** the interval is written under `update_interval_minutes`, the fetch
-timeout under `fetch_timeout_seconds` and the appearance under `appearance` in
-the `app_settings` table
+timeout under `fetch_timeout_seconds`, the appearance under `appearance` and
+the notification preference under `notifications_enabled` in the
+`app_settings` table
 **And** an interval below 1 minute is stored as 60 minutes
 **And** a fetch timeout below 1 second is stored as 30 seconds
 **And** existing feeds' `update_after` values are shifted when the interval
