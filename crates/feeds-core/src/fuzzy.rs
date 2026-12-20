@@ -213,7 +213,7 @@ fn lcs_len(a: &[char], b: &[char]) -> usize {
                 previous[j + 1].max(current[j])
             };
         }
-        std::mem::swap(&mut previous, &mut current);
+        core::mem::swap(&mut previous, &mut current);
     }
     previous[b.len()]
 }

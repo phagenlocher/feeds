@@ -5,12 +5,13 @@
     reason = "GPUI Kit exposes its API through a prelude-style glob"
 )]
 
-use std::cell::Cell;
+use core::cell::Cell;
+use core::time::Duration;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use feeds_core::fuzzy::{self, MatchSpan};
 use feeds_core::settings::{FetchTimeout, FontSize, NotificationsEnabled, UpdateInterval};

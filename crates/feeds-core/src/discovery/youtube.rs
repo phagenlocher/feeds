@@ -5,7 +5,7 @@
 //! (channel, user, handle, video or playlist) or via the `oEmbed` /
 //! `resolve_url` APIs, both of which work without consent.
 
-use std::time::Duration;
+use core::time::Duration;
 
 use reqwest::Client;
 use serde_json::json;

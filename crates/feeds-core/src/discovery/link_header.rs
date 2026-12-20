@@ -82,7 +82,7 @@ fn split_entries(value: &str) -> Vec<String> {
                 current.push(c);
             }
             ',' if !in_quotes && !in_angle => {
-                entries.push(std::mem::take(&mut current));
+                entries.push(core::mem::take(&mut current));
             }
             _ => current.push(c),
         }
@@ -105,7 +105,7 @@ fn split_params(entry: &str) -> Vec<String> {
                 current.push(c);
             }
             ';' if !in_quotes => {
-                parts.push(std::mem::take(&mut current));
+                parts.push(core::mem::take(&mut current));
             }
             _ => current.push(c),
         }

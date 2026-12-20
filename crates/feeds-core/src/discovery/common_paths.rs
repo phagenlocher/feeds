@@ -1,7 +1,7 @@
 //! Fallback discovery: probe well-known feed paths.
 
+use core::time::Duration;
 use std::collections::HashSet;
-use std::time::Duration;
 
 use futures::stream::{self, StreamExt as _};
 use reqwest::Client;

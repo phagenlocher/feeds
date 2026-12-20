@@ -1,7 +1,7 @@
 //! Search state and key helpers.
 
+use core::ops::Range;
 use std::collections::{HashMap, HashSet};
-use std::ops::Range;
 
 use feeds_core::fuzzy::MatchSpan;
 

@@ -71,7 +71,7 @@ fn normalize_rfc2822_timestamps(bytes: &[u8]) -> Option<String> {
         )
         .expect("static pattern is valid")
     });
-    let text = std::str::from_utf8(bytes).ok()?;
+    let text = core::str::from_utf8(bytes).ok()?;
     let normalized = re.replace_all(text, |caps: &regex::Captures<'_>| {
         let tag = &caps[1];
         // Leave a mismatched pair of tags alone rather than corrupting it.
@@ -106,7 +106,7 @@ fn repair_empty_media_text(bytes: &[u8]) -> Option<String> {
         )
         .expect("static pattern is valid")
     });
-    let text = std::str::from_utf8(bytes).ok()?;
+    let text = core::str::from_utf8(bytes).ok()?;
     let repaired = re.replace_all(text, "");
     (repaired != text).then(|| repaired.into_owned())
 }

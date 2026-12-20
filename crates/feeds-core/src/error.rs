@@ -3,7 +3,7 @@
 use thiserror::Error;
 
 /// Result alias used throughout the crate.
-pub type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = core::result::Result<T, Error>;
 
 /// Errors produced by `feeds-core`.
 #[derive(Debug, Error)]

@@ -1,6 +1,6 @@
 //! Feed update engine: conditional GET, parsing, de-duplication, scheduling.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use chrono::Utc;
 use futures::stream::{self, StreamExt as _};
@@ -305,7 +305,7 @@ where
 }
 
 fn default_workers(feed_count: usize) -> usize {
-    let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let cpus = std::thread::available_parallelism().map_or(1, core::num::NonZeroUsize::get);
     feed_count.min(cpus * 2).max(1)
 }
 

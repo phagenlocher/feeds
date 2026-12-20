@@ -68,6 +68,7 @@ suboptimal_flops = "warn"
 string_slice = "warn"
 unused_trait_names = "warn"
 clone_on_ref_ptr = "warn"
+std_instead_of_core = "warn"
 
 [workspace.dependencies]
 feed-rs = "3.0"

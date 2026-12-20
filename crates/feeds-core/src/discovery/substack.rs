@@ -1,7 +1,7 @@
 //! Substack feed discovery.
 
+use core::time::Duration;
 use std::collections::HashSet;
-use std::time::Duration;
 
 use reqwest::Client;
 use scraper::{Html, Selector};

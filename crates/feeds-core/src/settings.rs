@@ -1,6 +1,6 @@
 //! Persistent application settings, stored in the database.
 
-use std::time::Duration;
+use core::time::Duration;
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

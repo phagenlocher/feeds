@@ -96,7 +96,7 @@ async fn sends_conditional_headers_and_handles_304() {
 
 #[tokio::test]
 async fn uses_the_configured_fetch_timeout() {
-    use std::time::Duration;
+    use core::time::Duration;
 
     let server = MockServer::start();
     server.mock(|when, then| {

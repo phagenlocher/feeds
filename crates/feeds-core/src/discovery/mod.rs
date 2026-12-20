@@ -17,7 +17,7 @@ pub mod substack;
 pub mod utils;
 pub mod youtube;
 
-use std::time::Duration;
+use core::time::Duration;
 
 use reqwest::{Client, Response, header};
 
