@@ -17,10 +17,12 @@ pub fn parse_link_header(value: &str, base_url: &str) -> Vec<DiscoveredFeed> {
         let mut it = parts.into_iter();
         let Some(target) = it.next() else { continue };
         let target = target.trim();
-        if !target.starts_with('<') || !target.ends_with('>') {
+        let Some(href) = target
+            .strip_prefix('<')
+            .and_then(|target| target.strip_suffix('>'))
+        else {
             continue;
-        }
-        let href = &target[1..target.len() - 1];
+        };
 
         let mut rel = String::new();
         let mut link_type = String::new();

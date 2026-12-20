@@ -64,6 +64,8 @@ redundant_clone = "warn"
 needless_collect = "warn"
 derive_partial_eq_without_eq = "warn"
 suboptimal_flops = "warn"
+# Stricter restriction lints.
+string_slice = "warn"
 
 [workspace.dependencies]
 feed-rs = "3.0"

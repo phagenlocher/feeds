@@ -77,7 +77,12 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(a.len(), 7);
         assert!(a.starts_with('#'));
-        assert!(a[1..].chars().all(|c| c.is_ascii_hexdigit()));
+        assert!(
+            a.strip_prefix('#')
+                .unwrap()
+                .chars()
+                .all(|c| c.is_ascii_hexdigit())
+        );
     }
 
     #[test]

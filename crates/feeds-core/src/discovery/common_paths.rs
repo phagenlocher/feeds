@@ -110,11 +110,11 @@ pub fn probe_candidates(url: &str) -> Vec<String> {
 
     let mut prefixes = vec![root.clone()];
     let stripped = parsed.path().trim_end_matches('/');
-    if let Some(idx) = stripped.rfind('/')
-        && idx > 0
+    if let Some((parent_path, _)) = stripped.rsplit_once('/')
+        && !parent_path.is_empty()
     {
         let mut parent = root;
-        parent.set_path(&stripped[..idx]);
+        parent.set_path(parent_path);
         prefixes.push(parent);
     }
 
