@@ -25,7 +25,7 @@ struct OpenMenu {
 }
 
 /// The application's in-window menu bar.
-pub struct MenuBar {
+pub(super) struct MenuBar {
     menus: Vec<OwnedMenu>,
     open: Option<OpenMenu>,
     action_context: Option<FocusHandle>,
@@ -33,7 +33,7 @@ pub struct MenuBar {
 
 impl MenuBar {
     /// Create the menu bar from the application's menu definitions.
-    pub fn new(menus: Vec<OwnedMenu>, cx: &mut App) -> Entity<Self> {
+    pub(super) fn new(menus: Vec<OwnedMenu>, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
             menus,
             open: None,
@@ -42,7 +42,7 @@ impl MenuBar {
     }
 
     /// Open the first menu, or close the menu bar when a menu is open.
-    pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn toggle(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.open.is_some() {
             self.close(window, cx);
         } else if !self.menus.is_empty() {
@@ -52,7 +52,11 @@ impl MenuBar {
     }
 
     /// Close the open menu, if any. Returns whether a menu was closed.
-    pub fn close_if_open(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+    pub(super) fn close_if_open(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
         if self.open.is_none() {
             return false;
         }

@@ -6,12 +6,12 @@ use std::collections::{HashMap, HashSet};
 use feeds_core::fuzzy::MatchSpan;
 
 /// Stable key for an entry across feeds.
-pub fn entry_key(feed: &str, entry: &str) -> String {
+pub(in crate::gpui) fn entry_key(feed: &str, entry: &str) -> String {
     format!("{feed}\u{0}{entry}")
 }
 
 /// Convert character-index spans into UTF-8 byte ranges for GPUI text runs.
-pub fn byte_ranges(text: &str, spans: &[MatchSpan]) -> Vec<Range<usize>> {
+pub(in crate::gpui) fn byte_ranges(text: &str, spans: &[MatchSpan]) -> Vec<Range<usize>> {
     spans
         .iter()
         .filter(|span| span.start < span.end)
@@ -31,7 +31,7 @@ pub fn byte_ranges(text: &str, spans: &[MatchSpan]) -> Vec<Range<usize>> {
 
 /// The result of a fuzzy-filter run.
 #[derive(Debug, Default)]
-pub struct SearchState {
+pub(in crate::gpui) struct SearchState {
     /// Current query.
     pub query: String,
     /// Entries that did not match.
@@ -44,7 +44,7 @@ pub struct SearchState {
 
 impl SearchState {
     /// Clear the query and its results.
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.query.clear();
         self.hidden.clear();
         self.spans.clear();
@@ -52,14 +52,14 @@ impl SearchState {
     }
 
     /// Start a new filter run and return its generation.
-    pub fn begin(&mut self, query: &str) -> u64 {
+    pub(crate) fn begin(&mut self, query: &str) -> u64 {
         self.query = query.to_string();
         self.generation = self.generation.wrapping_add(1);
         self.generation
     }
 
     /// Apply a result if it still belongs to the current query.
-    pub fn apply(
+    pub(crate) fn apply(
         &mut self,
         generation: u64,
         hidden: HashSet<String>,

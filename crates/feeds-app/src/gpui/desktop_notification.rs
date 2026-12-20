@@ -1,7 +1,7 @@
 //! Desktop notifications for completed bulk updates.
 
 /// Send a desktop notification. Call this from a background thread.
-pub fn show_new_entries(message: &str) {
+pub(super) fn show_new_entries(message: &str) {
     let result = notify_rust::Notification::new()
         .appname("Feeds")
         .summary("Feeds")

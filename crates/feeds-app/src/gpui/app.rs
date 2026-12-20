@@ -78,7 +78,7 @@ enum DialogKind {
     clippy::struct_excessive_bools,
     reason = "the UI flags are independent toggles, not a state machine"
 )]
-pub struct AppRoot {
+pub(super) struct AppRoot {
     services: Arc<FeedService>,
     menu_bar: Entity<MenuBar>,
     tree: Entity<ListState<TreeDelegate>>,
@@ -117,7 +117,7 @@ pub struct AppRoot {
 
 impl AppRoot {
     /// Build the root view.
-    pub fn new(
+    pub(super) fn new(
         window: &mut Window,
         cx: &mut Context<'_, Self>,
         services: Arc<FeedService>,
@@ -2021,7 +2021,7 @@ impl AppRoot {
 }
 
 /// Delegate backing the virtualized feed/entry list.
-pub struct TreeDelegate {
+pub(super) struct TreeDelegate {
     nodes: Vec<FeedNode>,
     rows: Vec<Row>,
     expanded: HashSet<String>,
@@ -2441,7 +2441,7 @@ fn set_theme_appearance(
 }
 
 /// Selection view for multiple discovered feeds.
-pub struct ChoicesView {
+pub(super) struct ChoicesView {
     feeds: Vec<DiscoveredFeed>,
     selected: HashSet<String>,
 }
@@ -2487,7 +2487,7 @@ impl Render for ChoicesView {
 }
 
 /// Manage-tags dialog content.
-pub struct ManageTagsView {
+pub(super) struct ManageTagsView {
     app: WeakEntity<AppRoot>,
 }
 
@@ -2560,7 +2560,7 @@ impl Render for ManageTagsView {
 }
 
 /// Tag selection dialog content.
-pub struct TagPickerView {
+pub(super) struct TagPickerView {
     feed: String,
     title: String,
     all: Vec<String>,

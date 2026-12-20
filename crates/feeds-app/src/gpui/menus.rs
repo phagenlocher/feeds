@@ -15,7 +15,7 @@ use super::actions::{
 use super::menu_bar::MenuBar;
 
 /// Install the menus and create the in-window menu bar.
-pub fn install(cx: &mut App) -> Entity<MenuBar> {
+pub(super) fn install(cx: &mut App) -> Entity<MenuBar> {
     cx.set_menus(build());
     let owned = build().into_iter().map(Menu::owned).collect();
     MenuBar::new(owned, cx)

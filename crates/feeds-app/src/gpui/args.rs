@@ -7,7 +7,7 @@ use clap::Parser;
 /// Command-line arguments.
 #[derive(Debug, Parser)]
 #[command(name = "feeds", version = feeds_core::APP_VERSION, about = "RSS/Atom indexer")]
-pub struct Args {
+pub(super) struct Args {
     /// Data directory for feeds.db (default: ~/.feeds)
     #[arg(short = 'd', long = "data-dir")]
     pub data_dir: Option<PathBuf>,

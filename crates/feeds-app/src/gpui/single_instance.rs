@@ -7,7 +7,7 @@ use futures::channel::mpsc::UnboundedSender;
 
 /// Keeps the single-instance listener alive.
 #[derive(Debug)]
-pub struct Instance {
+pub(super) struct Instance {
     #[cfg(unix)]
     _thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -16,7 +16,7 @@ pub struct Instance {
 ///
 /// Returns `Ok(None)` when another instance is already running (the caller
 /// should exit), and `Ok(Some(instance))` when this process is primary.
-pub fn acquire(activate: UnboundedSender<()>) -> std::io::Result<Option<Instance>> {
+pub(super) fn acquire(activate: UnboundedSender<()>) -> std::io::Result<Option<Instance>> {
     #[cfg(unix)]
     {
         unix::acquire(activate)
@@ -38,7 +38,7 @@ mod unix {
 
     use super::Instance;
 
-    pub fn acquire(activate: UnboundedSender<()>) -> io::Result<Option<Instance>> {
+    pub(super) fn acquire(activate: UnboundedSender<()>) -> io::Result<Option<Instance>> {
         let path = socket_path();
         match UnixListener::bind(&path) {
             Ok(listener) => Ok(Some(spawn_listener(listener, activate))),

@@ -22,7 +22,7 @@ const CONTROL_WIDTH: Pixels = px(34.);
 const CONTROL_ICON_SIZE: Pixels = px(12.25);
 
 /// Render the in-window title bar.
-pub fn render(window: &Window, cx: &App, radii: Corners<Pixels>) -> impl IntoElement {
+pub(super) fn render(window: &Window, cx: &App, radii: Corners<Pixels>) -> impl IntoElement {
     let is_linux = cfg!(target_os = "linux");
     let is_macos = cfg!(target_os = "macos");
     let is_web = cfg!(target_family = "wasm");

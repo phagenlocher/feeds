@@ -8,7 +8,7 @@ use super::search::entry_key;
 
 /// A stable selection in the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Selection {
+pub(in crate::gpui) struct Selection {
     /// Feed URL.
     pub feed: String,
     /// Entry id, or `None` when the feed row is selected.
@@ -17,7 +17,7 @@ pub struct Selection {
 
 impl Selection {
     /// Select a feed row.
-    pub fn feed(feed: impl Into<String>) -> Self {
+    pub(crate) fn feed(feed: impl Into<String>) -> Self {
         Self {
             feed: feed.into(),
             entry: None,
@@ -25,7 +25,7 @@ impl Selection {
     }
 
     /// Select an entry row.
-    pub fn entry(feed: impl Into<String>, entry: impl Into<String>) -> Self {
+    pub(crate) fn entry(feed: impl Into<String>, entry: impl Into<String>) -> Self {
         Self {
             feed: feed.into(),
             entry: Some(entry.into()),
@@ -35,7 +35,7 @@ impl Selection {
 
 /// One visible row in the flattened tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Row {
+pub(in crate::gpui) enum Row {
     /// A feed row, indexing into the node list.
     Feed(usize),
     /// An entry row, indexing into the node list and that feed's entries.
@@ -44,7 +44,7 @@ pub enum Row {
 
 impl Row {
     /// The entry for an entry row.
-    pub fn entry<'a>(&self, nodes: &'a [FeedNode]) -> Option<&'a Entry> {
+    pub(crate) fn entry<'a>(&self, nodes: &'a [FeedNode]) -> Option<&'a Entry> {
         match *self {
             Self::Feed(_) => None,
             Self::Entry(node, entry) => nodes.get(node).and_then(|node| node.entries.get(entry)),
@@ -52,7 +52,7 @@ impl Row {
     }
 
     /// Whether the row matches the given selection.
-    pub fn is_selected(self, nodes: &[FeedNode], selection: Option<&Selection>) -> bool {
+    pub(crate) fn is_selected(self, nodes: &[FeedNode], selection: Option<&Selection>) -> bool {
         let Some(selection) = selection else {
             return false;
         };
@@ -72,7 +72,7 @@ impl Row {
 /// When `searching` is true, only entries that are not in `hidden` are shown,
 /// and feeds with no visible entries disappear. Feeds are force-expanded while
 /// searching, without changing the caller's expansion set.
-pub fn build_rows(
+pub(in crate::gpui) fn build_rows(
     nodes: &[FeedNode],
     expanded: &HashSet<String>,
     searching: bool,

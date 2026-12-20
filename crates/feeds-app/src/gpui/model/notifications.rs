@@ -1,7 +1,10 @@
 //! Notification text derived from update results.
 
 /// Message for a completed update, or `None` when nothing new was stored.
-pub fn new_entries_message(new_entries: usize, feeds_with_new_entries: usize) -> Option<String> {
+pub(in crate::gpui) fn new_entries_message(
+    new_entries: usize,
+    feeds_with_new_entries: usize,
+) -> Option<String> {
     if new_entries == 0 || feeds_with_new_entries == 0 {
         return None;
     }

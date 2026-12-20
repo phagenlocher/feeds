@@ -13,7 +13,7 @@ use gpui_kit::base::actions::{SelectLeft, SelectRight};
 use gpui_kit::*;
 
 /// Key context for the in-window menu bar.
-pub const MENU_BAR_CONTEXT: &str = "FeedsMenuBar";
+pub(super) const MENU_BAR_CONTEXT: &str = "FeedsMenuBar";
 
 gpui_kit::actions!(
     feeds,
@@ -40,7 +40,7 @@ gpui_kit::actions!(
 /// Activate the row at `index` (double click or explicit open).
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct ActivateRow {
+pub(super) struct ActivateRow {
     /// Flattened row index.
     pub index: usize,
 }
@@ -48,7 +48,7 @@ pub struct ActivateRow {
 /// Copy `url` to the clipboard.
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct CopyUrl {
+pub(super) struct CopyUrl {
     /// URL to copy.
     pub url: String,
 }
@@ -56,7 +56,7 @@ pub struct CopyUrl {
 /// Mark one entry read or unread.
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct MarkEntry {
+pub(super) struct MarkEntry {
     /// Feed URL.
     pub feed: String,
     /// Entry id.
@@ -68,7 +68,7 @@ pub struct MarkEntry {
 /// Mark every entry of a feed as read.
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct MarkAllRead {
+pub(super) struct MarkAllRead {
     /// Feed URL.
     pub feed: String,
 }
@@ -76,7 +76,7 @@ pub struct MarkAllRead {
 /// Remove a feed.
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct RemoveFeed {
+pub(super) struct RemoveFeed {
     /// Feed URL.
     pub feed: String,
 }
@@ -84,7 +84,7 @@ pub struct RemoveFeed {
 /// Open the prune dialog for a feed.
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct PruneFeed {
+pub(super) struct PruneFeed {
     /// Feed URL.
     pub feed: String,
 }
@@ -92,7 +92,7 @@ pub struct PruneFeed {
 /// Open the tag dialog for a feed.
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct TagFeed {
+pub(super) struct TagFeed {
     /// Feed URL.
     pub feed: String,
 }
@@ -100,7 +100,7 @@ pub struct TagFeed {
 /// Open the rename dialog for a feed.
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct RenameFeed {
+pub(super) struct RenameFeed {
     /// Feed URL.
     pub feed: String,
 }
@@ -108,7 +108,7 @@ pub struct RenameFeed {
 /// Update one feed.
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct UpdateFeed {
+pub(super) struct UpdateFeed {
     /// Feed URL.
     pub feed: String,
 }
@@ -117,13 +117,13 @@ pub struct UpdateFeed {
 /// otherwise a tag name).
 #[derive(Clone, Debug, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = feeds, no_json)]
-pub struct SetTagFilter {
+pub(super) struct SetTagFilter {
     /// Filter value.
     pub filter: String,
 }
 
 /// Bind the application shortcuts.
-pub fn bind_keys(cx: &mut App) {
+pub(super) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-n", AddFeed, None),
         KeyBinding::new("ctrl-r", UpdateFeeds, None),
