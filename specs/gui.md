@@ -36,7 +36,7 @@ the font size is applied to the GPUI theme
 **And** the feed tree has focus so keyboard navigation and application
 shortcuts work immediately
 
-**Scenario: the window is client-side decorated**
+**Scenario: the window is client-side decorated on Linux**
 **Given** the platform grants client-side decorations (for example GNOME
 Wayland, or a compositing X11 window manager)
 **When** the main window renders
@@ -51,6 +51,19 @@ controls
 **And** the window controls keep a fixed width and fixed-size icons that do not
 change with zoom
 **And** under server-side decorations no duplicate in-window title bar is shown
+
+**Scenario: the window is decorated on Windows**
+**Given** the app runs on Windows
+**When** the main window renders
+**Then** an in-window title bar titled "Feeds" is shown above the menu bar
+**And** dragging the title bar moves the window and double-clicking it
+maximizes or restores the window
+**And** the trailing edge of the title bar shows minimize, maximize (or
+restore when maximized) and close controls
+**And** the controls use the Windows control hit-test areas so Windows handles
+the clicks and snap layouts
+**And** the title uses a fixed 14 px font size and the controls keep a fixed
+width and fixed-size icons that do not change with zoom
 
 **Scenario: a menu item is selected**
 **Given** the main window is open
@@ -485,8 +498,11 @@ focused
 `WindowOptions` sets a single window titled "Feeds" (800×600, min 480×360,
 app id `com.phagenlocher.feeds`), requests client-side decorations on Linux and
 uses `TitleBar::window_options()`. `AppRoot` renders the GPUI Kit `TitleBar`
-above the menu bar only when `window.window_decorations()` reports client-side
-decorations; otherwise the window manager's title bar is used. The theme's
+above the menu bar when `title_bar::is_client_drawn(window)` is true: always on
+Windows, where `appears_transparent` hides the native caption but GPUI still
+reports `Decorations::Server`, and on Linux only when
+`window.window_decorations()` reports client-side decorations; otherwise the
+window manager's title bar is used. The theme's
 `window_radius` is set to 12 px so GPUI Kit's `WindowBorder` clips the
 client-side frame and its title bar to rounded corners; the GPUI Kit default is
 0 (square), and GNOME does not round client-side decorated windows itself.
@@ -499,7 +515,11 @@ bar. `src/gpui/title_bar.rs` renders the title bar with
 controls itself: GPUI Kit's own controls use rem-based icon sizes, so they grow
 with the font size, while the custom controls keep a fixed 34 px width and a
 fixed-size icon. They follow the platform button layout and supported window
-controls, and round their hover backgrounds with `window_corner_radii`.
+controls, and round their hover backgrounds with `window_corner_radii`. The
+controls are siblings of the kit `TitleBar`, not children inside it: everything
+inside the `TitleBar` belongs to its drag hit-test area, and Windows resolves a
+window control area by taking the first hitbox under the cursor, so a nested
+control would hit the drag area (`HTCAPTION`) and ignore the click.
 `gpui_kit::open_window` mounts the dialog, sheet and notification layers above
 the application view.
 

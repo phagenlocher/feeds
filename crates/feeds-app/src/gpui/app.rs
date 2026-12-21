@@ -1008,7 +1008,7 @@ impl Render for AppRoot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let menu_bar = self.menu_bar.clone();
         let radii = window_corner_radii(window, cx);
-        let title_bar = matches!(window.window_decorations(), Decorations::Client { .. })
+        let title_bar = super::title_bar::is_client_drawn(window)
             .then(|| super::title_bar::render(window, cx, radii));
         v_flex()
             .size_full()

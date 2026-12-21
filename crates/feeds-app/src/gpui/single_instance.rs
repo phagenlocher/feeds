@@ -10,22 +10,30 @@ use futures::channel::mpsc::UnboundedSender;
 pub(super) struct Instance {
     #[cfg(unix)]
     _thread: Option<std::thread::JoinHandle<()>>,
+    /// Keeps the activation channel open on platforms without a listener.
+    #[cfg(not(unix))]
+    _activate: UnboundedSender<()>,
 }
 
 /// Try to become the primary instance.
 ///
 /// Returns `Ok(None)` when another instance is already running (the caller
 /// should exit), and `Ok(Some(instance))` when this process is primary.
+#[cfg(unix)]
 pub(super) fn acquire(activate: UnboundedSender<()>) -> std::io::Result<Option<Instance>> {
-    #[cfg(unix)]
-    {
-        unix::acquire(activate)
-    }
-    #[cfg(not(unix))]
-    {
-        drop(activate);
-        Ok(Some(Instance {}))
-    }
+    unix::acquire(activate)
+}
+
+/// Platforms without a single-instance listener always become primary.
+#[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the non-Unix stub keeps the Unix signature"
+)]
+pub(super) const fn acquire(activate: UnboundedSender<()>) -> std::io::Result<Option<Instance>> {
+    Ok(Some(Instance {
+        _activate: activate,
+    }))
 }
 
 #[cfg(unix)]

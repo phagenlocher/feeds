@@ -6,7 +6,9 @@
 )]
 
 use gpui_kit::base::LayoutDirection;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar, h_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, IconName, Sizable as _, TITLE_BAR_HEIGHT, TitleBar, h_flex,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -20,6 +22,16 @@ const CONTROL_WIDTH: Pixels = px(34.);
 /// the default 14 px font size. The controls belong to the window frame and
 /// must not follow the UI zoom.
 const CONTROL_ICON_SIZE: Pixels = px(12.25);
+
+/// Whether the app must draw its own title bar for this window.
+///
+/// On Windows GPUI hides the native caption because `appears_transparent` is
+/// set, but the platform backend still reports `Decorations::Server`. The
+/// window is client-drawn all the same, so the app draws the title bar and its
+/// window controls there too.
+pub(super) fn is_client_drawn(window: &Window) -> bool {
+    cfg!(target_os = "windows") || matches!(window.window_decorations(), Decorations::Client { .. })
+}
 
 /// Render the in-window title bar.
 pub(super) fn render(window: &Window, cx: &App, radii: Corners<Pixels>) -> impl IntoElement {
@@ -58,54 +70,76 @@ pub(super) fn render(window: &Window, cx: &App, radii: Corners<Pixels>) -> impl 
         (start, end)
     };
 
-    TitleBar::new().window_controls(false).child(
-        h_flex()
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_between()
-            .child(
-                h_flex()
-                    .h_full()
-                    .min_w_0()
-                    .flex_1()
-                    .items_center()
-                    .children(start)
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(TITLE_BAR_FONT_SIZE)
-                            .child("Feeds"),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .h_full()
-                    .flex_shrink_0()
-                    .items_center()
-                    .children(end),
+    // The controls must be siblings of GPUI Kit's `TitleBar`, not children:
+    // everything inside the `TitleBar` sits in its drag hit-test area, and
+    // Windows resolves the window control area by picking the first hit pile
+    // entry whose hitbox is under the cursor. A nested control would therefore
+    // resolve to the drag area (`HTCAPTION`) instead of close/minimize/maximize.
+    h_flex()
+        .w_full()
+        .h(TITLE_BAR_HEIGHT)
+        .flex_shrink_0()
+        .items_center()
+        .rounded_tl(radii.top_left)
+        .rounded_tr(radii.top_right)
+        .border_b_1()
+        .border_color(cx.theme().title_bar_border)
+        .bg(title_bar_background(cx))
+        .children(start)
+        .child(
+            div().h_full().min_w_0().flex_1().child(
+                TitleBar::new().window_controls(false).child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(TITLE_BAR_FONT_SIZE)
+                        .child("Feeds"),
+                ),
             ),
+        )
+        .child(
+            h_flex()
+                .h_full()
+                .flex_shrink_0()
+                .items_center()
+                .children(end),
+        )
+}
+
+/// Vertical title-bar gradient matching GPUI Kit's own `TitleBar`, so the
+/// strip behind our window controls blends into the kit's bar.
+fn title_bar_background(cx: &App) -> Background {
+    let title_bar = cx.theme().title_bar;
+    let background = cx.theme().background;
+    let title_bar_rgb = title_bar.to_rgb();
+    let background_rgb = background.to_rgb();
+    let mixed = Hsla::from(Rgba {
+        r: background_rgb.r.mul_add(0.45, title_bar_rgb.r * 0.55),
+        g: background_rgb.g.mul_add(0.45, title_bar_rgb.g * 0.55),
+        b: background_rgb.b.mul_add(0.45, title_bar_rgb.b * 0.55),
+        a: background_rgb.a.mul_add(0.45, title_bar_rgb.a * 0.55),
+    });
+    linear_gradient(
+        180.,
+        linear_color_stop(mixed, 0.),
+        linear_color_stop(title_bar, 1.),
     )
 }
 
+#[cfg(target_os = "linux")]
 fn window_button_layout(cx: &App) -> WindowButtonLayout {
-    #[cfg(target_os = "linux")]
-    {
-        cx.button_layout()
-            .unwrap_or_else(WindowButtonLayout::linux_default)
-    }
+    cx.button_layout()
+        .unwrap_or_else(WindowButtonLayout::linux_default)
+}
 
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = cx;
-        WindowButtonLayout {
-            left: [None; MAX_BUTTONS_PER_SIDE],
-            right: [
-                Some(WindowButton::Minimize),
-                Some(WindowButton::Maximize),
-                Some(WindowButton::Close),
-            ],
-        }
+#[cfg(not(target_os = "linux"))]
+const fn window_button_layout(_cx: &App) -> WindowButtonLayout {
+    WindowButtonLayout {
+        left: [None; MAX_BUTTONS_PER_SIDE],
+        right: [
+            Some(WindowButton::Minimize),
+            Some(WindowButton::Maximize),
+            Some(WindowButton::Close),
+        ],
     }
 }
 

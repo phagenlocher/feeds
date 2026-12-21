@@ -138,7 +138,9 @@ pub fn run() {
                 app_id: Some("com.phagenlocher.feeds".into()),
                 // Draw our own title bar on Linux so window dragging and
                 // minimize/maximize/close work under compositors such as
-                // GNOME that do not provide server-side decorations.
+                // GNOME that do not provide server-side decorations. On
+                // Windows `appears_transparent` hides the native caption, so
+                // the in-window title bar supplies the window controls too.
                 window_decorations: Some(WindowDecorations::Client),
                 ..TitleBar::window_options()
             },
