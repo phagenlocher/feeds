@@ -27,6 +27,10 @@ install: build
 bundle:
     ./scripts/package-linux.sh
 
+# Build the static Windows executable
+bundle-windows:
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1
+
 # Run the app with given arguments
 run *args:
     cargo run -p feeds-app -- {{args}}

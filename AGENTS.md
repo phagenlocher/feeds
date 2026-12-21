@@ -108,11 +108,18 @@ Agents may not use any other just commands.
 
 ## Releases
 - Releases are cut on GitHub; `.github/workflows/release.yml` builds the Linux
-  bundles (deb/rpm/AppImage, amd64 + aarch64) for every published release.
+  bundles (deb/rpm/AppImage, amd64 + aarch64) and the static Windows x64
+  executable for every published release. The workflow publishes all assets
+  from a single `publish` job after the platform builds succeed.
 - `scripts/package-linux.sh` always builds packages in a pinned Ubuntu 22.04
   container (glibc 2.35, via Docker or Podman) and rejects binaries or bundled
   libraries needing a newer glibc; keep the base image old and the `MAX_GLIBC`
   guard so AppImages stay portable to older distributions.
+- `scripts/package-windows.ps1` builds `feeds.exe` as a single statically
+  linked executable and writes `dist/packages/feeds-<version>-windows-x64.exe`.
+  The `+crt-static` setting for `x86_64-pc-windows-msvc` lives in
+  `.cargo/config.toml`; keep it so no Visual C++ Redistributable is needed,
+  and keep the script's check that rejects dynamic CRT imports.
 - The release tag must match `Cargo.toml`'s
   `workspace.package.version`. The workflow checks the tag (minus `v`) and
   fails on a mismatch. There is no separate UI version file.

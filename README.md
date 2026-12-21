@@ -38,8 +38,8 @@ keeping track of what feed entries you have seen or not.
 ### Requirements
 
 * Rust 1.100 or newer (required by GPUI Kit 0.13)
-* A GPU with a working Vulkan or OpenGL driver, and a Wayland or X11 session
-* Linux build dependencies (Ubuntu 24.04):
+* On Linux: a GPU with a working Vulkan or OpenGL driver, and a Wayland or X11
+  session, plus the Ubuntu 24.04 build dependencies:
 
   ```sh
   sudo apt install build-essential clang pkg-config libfontconfig-dev \
@@ -47,7 +47,11 @@ keeping track of what feed entries you have seen or not.
     libx11-xcb-dev libssl-dev libzstd-dev libasound2-dev libvulkan1
   ```
 
-* `xdg-desktop-portal` with a file-chooser backend for OPML import/export
+* On Linux: `xdg-desktop-portal` with a file-chooser backend for OPML
+  import/export
+* On Windows: Windows 10 or newer, Visual Studio 2022 Build Tools with the
+  Desktop development with C++ workload (MSVC and Windows SDK), and CMake on
+  `PATH`
 
 ### Build & run
 
@@ -77,6 +81,18 @@ Packages are built in an Ubuntu 22.04 container (glibc 2.35) so the AppImage
 and binaries stay runnable on older distributions. This requires Docker or
 Podman; the container image installs `cargo-packager` and `cargo-generate-rpm`
 on first build. Packages are written to `dist/packages/`.
+
+Build the static Windows executable:
+
+```sh
+just bundle-windows
+```
+
+The Windows build is a single `dist/packages/feeds-<version>-windows-x64.exe`.
+Rust's standard library and the MSVC C runtime are linked statically (see
+`.cargo/config.toml`), so no Visual C++ Redistributable or DLLs need to be
+installed beside it. As with any Windows executable, it still imports the
+operating system's system libraries.
 
 ## Data
 
