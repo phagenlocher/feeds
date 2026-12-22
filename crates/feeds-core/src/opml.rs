@@ -59,18 +59,8 @@ mod tests {
     #[test]
     fn round_trips_feeds() {
         let feeds = vec![
-            Feed {
-                id: "https://example.com/feed".into(),
-                title: "Example".into(),
-                last_updated: None,
-                user_title: None,
-            },
-            Feed {
-                id: "https://rust-lang.org/feed.xml".into(),
-                title: "Rust Blog".into(),
-                last_updated: None,
-                user_title: None,
-            },
+            Feed::new("https://example.com/feed", "Example", None, None),
+            Feed::new("https://rust-lang.org/feed.xml", "Rust Blog", None, None),
         ];
         let xml = export_feeds(&feeds).unwrap();
         let imported = import_feeds(&xml).unwrap();

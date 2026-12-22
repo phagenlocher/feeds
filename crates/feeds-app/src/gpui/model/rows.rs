@@ -128,12 +128,7 @@ mod tests {
 
     fn node(id: &str, entries: Vec<Entry>) -> FeedNode {
         FeedNode {
-            feed: Feed {
-                id: id.to_string(),
-                title: id.to_string(),
-                last_updated: None,
-                user_title: None,
-            },
+            feed: Feed::new(id, id, None, None),
             unread: i64::try_from(entries.len()).unwrap_or_default(),
             tags: Vec::new(),
             entries,

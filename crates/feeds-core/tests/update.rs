@@ -57,7 +57,7 @@ async fn updates_feed_and_stores_entries() {
     assert_eq!(feeds.store().entry_count(&url).unwrap(), 2);
 
     let stored = feeds.get_feed(&url).unwrap().unwrap();
-    assert_eq!(stored.title, "Example Feed");
+    assert_eq!(stored.display_title(), "Example Feed");
     feed.assert();
 }
 

@@ -403,9 +403,13 @@ All persistent state lives in the SQLite database.
 ```rust
 pub struct Feed {
     pub id: String,                    // feed URL (unique identifier)
-    pub title: String,                 // display title (user title if set)
-    pub last_updated: Option<DateTime<Utc>>,  // last successful fetch
-    pub user_title: Option<String>,
+    title: String,                     // original feed title, empty if none
+    last_updated: Option<DateTime<Utc>>,  // last successful fetch
+    user_title: Option<String>,        // user title, None when unset
+}
+
+impl Feed {
+    pub fn display_title(&self) -> &str;  // user title, else original, else "No Title"
 }
 ```
 

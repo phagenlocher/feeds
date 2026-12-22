@@ -27,6 +27,34 @@ fn add_and_list_feeds() {
 }
 
 #[test]
+fn user_title_overrides_the_original_title_without_replacing_it() {
+    let store = store();
+    let url = "https://example.com/feed";
+    store.add_feed(url, true).unwrap();
+    let parsed = |title: &str| feeds_core::ParsedFeed {
+        title: Some(title.into()),
+        link: None,
+        updated: None,
+        author: None,
+        version: "rss20".into(),
+        entries: Vec::new(),
+    };
+    store
+        .apply_update(url, &parsed("Original"), None, chrono::Utc::now())
+        .unwrap();
+    store.set_feed_user_title(url, "Custom").unwrap();
+    store
+        .apply_update(url, &parsed("Renamed Original"), None, chrono::Utc::now())
+        .unwrap();
+
+    let feed = store.get_feed(url).unwrap().unwrap();
+    assert_eq!(feed.display_title(), "Custom");
+    let json = serde_json::to_value(&feed).unwrap();
+    assert_eq!(json["title"], "Renamed Original");
+    assert_eq!(json["user_title"], "Custom");
+}
+
+#[test]
 fn feeds_without_a_successful_fetch_are_hidden_from_the_tree() {
     let store = store();
     store.add_feed("https://down.example/feed", true).unwrap();

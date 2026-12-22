@@ -266,8 +266,7 @@ fn failure_title(store: &Store, url: &str) -> String {
         .get_feed(url)
         .ok()
         .flatten()
-        .map(|feed| feed.title)
-        .filter(|title| !title.trim().is_empty())
+        .and_then(|feed| feed.preferred_title().map(str::to_owned))
         .unwrap_or_else(|| url.to_string())
 }
 

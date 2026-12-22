@@ -8,25 +8,50 @@ use serde::{Deserialize, Serialize};
 pub struct Feed {
     /// The feed's URL (used as the unique identifier).
     pub id: String,
-    /// Human-readable display title (user title if set, else original).
-    pub title: String,
     /// Timestamp of the last successful fetch, or `None` if never fetched.
     ///
     /// This is not shown in the tree; the tree shows the publication date of
     /// the feed's newest entry instead.
     pub last_updated: Option<DateTime<Utc>>,
+    /// Original feed title, empty if the feed publishes none.
+    title: String,
     /// Custom title set by the user, or `None`.
-    pub user_title: Option<String>,
+    user_title: Option<String>,
 }
 
 impl Feed {
+    /// Create a feed from its stored fields, treating blank titles as unset.
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        user_title: Option<String>,
+        last_updated: Option<DateTime<Utc>>,
+    ) -> Self {
+        let title = title.into();
+        let title = if title.trim().is_empty() {
+            String::new()
+        } else {
+            title
+        };
+        let user_title = user_title.filter(|t| !t.trim().is_empty());
+        Self {
+            id: id.into(),
+            title,
+            user_title,
+            last_updated,
+        }
+    }
+
+    /// The user title if set, else the original title if present.
+    pub(crate) fn preferred_title(&self) -> Option<&str> {
+        self.user_title
+            .as_deref()
+            .or_else(|| (!self.title.is_empty()).then_some(self.title.as_str()))
+    }
+
     /// The title to display, falling back to a placeholder.
     pub fn display_title(&self) -> &str {
-        if self.title.is_empty() {
-            "No Title"
-        } else {
-            &self.title
-        }
+        self.preferred_title().unwrap_or("No Title")
     }
 }
 
@@ -171,5 +196,40 @@ mod tests {
     fn newest_entry_date_is_none_when_no_entry_is_dated() {
         let entries = vec![entry("a", None), entry("b", None)];
         assert_eq!(newest_entry_date(&entries), None);
+    }
+
+    #[test]
+    fn display_title_prefers_the_user_title() {
+        let feed = Feed::new(
+            "https://example.com/feed",
+            "Original",
+            Some("Custom".into()),
+            None,
+        );
+        assert_eq!(feed.title, "Original");
+        assert_eq!(feed.display_title(), "Custom");
+    }
+
+    #[test]
+    fn display_title_falls_back_to_the_original_title() {
+        let feed = Feed::new("https://example.com/feed", "Original", None, None);
+        assert_eq!(feed.display_title(), "Original");
+    }
+
+    #[test]
+    fn display_title_ignores_a_blank_user_title() {
+        let feed = Feed::new(
+            "https://example.com/feed",
+            "Original",
+            Some("   ".into()),
+            None,
+        );
+        assert_eq!(feed.display_title(), "Original");
+    }
+
+    #[test]
+    fn display_title_uses_a_placeholder_when_both_titles_are_blank() {
+        let feed = Feed::new("https://example.com/feed", "", Some(String::new()), None);
+        assert_eq!(feed.display_title(), "No Title");
     }
 }

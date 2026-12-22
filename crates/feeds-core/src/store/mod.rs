@@ -908,17 +908,12 @@ fn row_to_feed(row: &Row<'_>) -> rusqlite::Result<Feed> {
     let raw_title: Option<String> = row.get(1)?;
     let user_title: Option<String> = row.get(2)?;
     let last_updated: Option<String> = row.get(3)?;
-    let title = user_title
-        .clone()
-        .or(raw_title)
-        .filter(|t| !t.trim().is_empty())
-        .unwrap_or_default();
-    Ok(Feed {
-        id: url,
-        title,
-        last_updated: datetime::parse_opt(last_updated),
+    Ok(Feed::new(
+        url,
+        raw_title.unwrap_or_default(),
         user_title,
-    })
+        datetime::parse_opt(last_updated),
+    ))
 }
 
 fn row_to_entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
