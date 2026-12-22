@@ -75,7 +75,8 @@ section
 **Scenario: the app is started a second time**
 **Given** an instance of feeds is already running
 **When** the app is launched again
-**Then** the second process connects to the first process's socket and exits
+**Then** the second process sends an activation request to the first process's
+single-instance endpoint and exits
 **And** the existing window is activated
 **And** no second window is created
 
@@ -638,10 +639,19 @@ rows; feed and entry rows share one height.
 
 ### Single instance
 
-`crates/feeds-app/src/gpui/single_instance.rs` binds a per-user Unix socket
-(`$XDG_RUNTIME_DIR/feeds-$USER.sock`). A second process connects and writes
-`activate`, then exits; the first process receives the message and calls
-`Window::activate_window` on its window.
+`crates/feeds-app/src/gpui/single_instance.rs` owns a per-user single-instance
+endpoint:
+
+- On Unix it binds a Unix socket at `$XDG_RUNTIME_DIR/feeds-$USER.sock`.
+- On Windows it creates a named pipe at
+  `\\.\pipe\feeds-<hex of USERDOMAIN\USERNAME>`. The pipe rejects remote
+  clients and disappears when the owning process exits, so no stale-pipe
+  cleanup is required.
+
+A second process connects and writes `activate`, then exits; the first process
+receives the message and calls `Window::activate_window` on its window. On
+Windows, if binding fails because another process created the pipe first, the
+process retries the connection briefly before reporting an error.
 
 ### Source layout
 
@@ -651,5 +661,5 @@ rows; feed and entry rows share one height.
 - `crates/feeds-app/src/gpui/menu_bar.rs` — in-window menu bar and F10 handling
 - `crates/feeds-app/src/gpui/menus.rs` — menu definitions
 - `crates/feeds-app/src/gpui/actions.rs` — actions and key bindings
-- `crates/feeds-app/src/gpui/single_instance.rs` — socket activation
+- `crates/feeds-app/src/gpui/single_instance.rs` — single-instance activation
 - `crates/feeds-app/src/gpui/model/` — rows, search and date helpers
