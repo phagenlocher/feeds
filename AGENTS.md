@@ -127,7 +127,8 @@ Agents may not use any other just commands.
   equivalents on every pull request and every push to `main`.
 
 ## Specs
-- `README.md`: overview, build and run instructions
+- `README.md`: overview
+- `DEVELOPMENT.md`: architecture, requirements, build, packaging and checks
 - `specs/README.md`: spec format and index
 - `specs/gui.md`: GPUI Kit shell, tree, dialogs, zoom, status bar, theme
 - `specs/rss-atom.md`: parsing, storage, updating, read state, tags, OPML
