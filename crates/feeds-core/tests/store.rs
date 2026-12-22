@@ -411,11 +411,37 @@ fn entry_dates_prefer_the_publication_date() {
     assert_eq!(date_of("undated"), None);
 
     // The newest entry date is the newest published date — the newest update
-    // date does not win.
-    assert_eq!(
-        feeds_core::newest_entry_date(&entries),
-        Some(ts("2024-03-01T00:00:00Z"))
-    );
+    // date does not win — and undated entries are skipped.
+    let nodes = store.get_feed_nodes(TagFilter::All).unwrap();
+    assert_eq!(nodes[0].newest_date, Some(ts("2024-03-01T00:00:00Z")));
+}
+
+#[test]
+fn feed_node_without_dated_entries_has_no_newest_date() {
+    let store = store();
+    let url = "https://example.com/feed";
+    store.add_feed(url, true).unwrap();
+    let parsed = feeds_core::ParsedFeed {
+        title: None,
+        link: None,
+        updated: None,
+        author: None,
+        version: "rss20".into(),
+        entries: vec![feeds_core::ParsedEntry {
+            id: "undated".into(),
+            title: Some("Post".into()),
+            link: None,
+            updated: None,
+            published: None,
+            author: None,
+        }],
+    };
+    store
+        .apply_update(url, &parsed, None, chrono::Utc::now())
+        .unwrap();
+
+    let nodes = store.get_feed_nodes(TagFilter::All).unwrap();
+    assert_eq!(nodes[0].newest_date, None);
 }
 
 #[test]

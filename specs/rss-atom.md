@@ -108,9 +108,10 @@ imported
 
 **Scenario: the newest entry date is derived**
 **Given** a feed whose entries are ordered newest-first
-**When** `models::newest_entry_date` is called with them
-**Then** the date of the newest entry that carries one is returned
-**And** `None` is returned when no entry carries a date
+**When** the feed nodes are built
+**Then `FeedNode::newest_date` is the date of the newest entry that carries
+one**
+**And** it is `None` when no entry carries a date
 
 **Scenario: feeds are filtered by tag**
 **Given** a `TagFilter`
@@ -429,9 +430,8 @@ pub struct Entry {
 
 Both derive `Serialize`/`Deserialize` (they cross the core/UI boundary).
 
-`feeds_core::models::newest_entry_date(&[Entry]) -> Option<DateTime<Utc>>`
-returns the date of the newest entry of a newest-first list, skipping entries
-without a date.
+`FeedNode::newest_date` is the date of the newest entry of a newest-first
+list, skipping entries without a date.
 
 #### `ImportedFeed` (`feeds_core::opml::ImportedFeed`)
 

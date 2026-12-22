@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 use crate::datetime;
 use crate::error::{Error, Result};
-use crate::models::{Entry, Feed, FeedNode, ParsedFeed, newest_entry_date};
+use crate::models::{Entry, Feed, FeedNode, ParsedFeed};
 use crate::settings;
 
 /// Current on-disk schema version.
@@ -288,12 +288,14 @@ impl Store {
             let unread = self.unread_count(&feed.id)?;
             let tags = self.get_tags(&feed.id)?;
             let entries = self.get_entries(&feed.id)?;
+            // Entries are already sorted by date (newest first)
+            let newest_date = entries.iter().find_map(|e| e.date);
             nodes.push(FeedNode {
-                newest_date: newest_entry_date(&entries),
                 feed,
                 unread,
                 tags,
                 entries,
+                newest_date,
             });
         }
         Ok(nodes)

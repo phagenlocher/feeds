@@ -18,9 +18,7 @@ pub mod update;
 
 pub use api::{Feeds, default_data_dir};
 pub use error::{Error, Result};
-pub use models::{
-    DiscoveredFeed, Entry, Feed, FeedNode, ParsedEntry, ParsedFeed, newest_entry_date,
-};
+pub use models::{DiscoveredFeed, Entry, Feed, FeedNode, ParsedEntry, ParsedFeed};
 pub use settings::{
     Appearance, FetchTimeout, FontSize, NotificationsEnabled, Settings, UpdateInterval,
 };

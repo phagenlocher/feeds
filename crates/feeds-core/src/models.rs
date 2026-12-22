@@ -78,16 +78,6 @@ pub struct Entry {
     pub author: String,
 }
 
-/// The publication date of the newest entry in a list of entries.
-///
-/// The list must be ordered newest-first, as returned by
-/// [`crate::store::Store::get_entries`]. Entries without a date are skipped,
-/// so the result is the date of the newest entry that carries one, or `None`
-/// when no entry has a date.
-pub fn newest_entry_date(entries: &[Entry]) -> Option<DateTime<Utc>> {
-    entries.iter().find_map(|e| e.date)
-}
-
 /// A feed together with the entries and metadata shown in the tree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedNode {
@@ -149,54 +139,6 @@ pub struct ParsedEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::datetime;
-
-    fn entry(id: &str, date: Option<&str>) -> Entry {
-        Entry {
-            url: format!("https://example.com/{id}"),
-            title: id.into(),
-            date: date.map(|d| datetime::parse(d).unwrap()),
-            entry_id: id.into(),
-            feed_id: "https://example.com/feed".into(),
-            read: false,
-            author: String::new(),
-        }
-    }
-
-    #[test]
-    fn newest_entry_date_of_an_empty_list_is_none() {
-        assert_eq!(newest_entry_date(&[]), None);
-    }
-
-    #[test]
-    fn newest_entry_date_is_the_first_entrys_date() {
-        let entries = vec![
-            entry("new", Some("2024-05-05T10:00:00Z")),
-            entry("old", Some("2024-01-01T10:00:00Z")),
-        ];
-        assert_eq!(
-            newest_entry_date(&entries),
-            Some(datetime::parse("2024-05-05T10:00:00Z").unwrap())
-        );
-    }
-
-    #[test]
-    fn newest_entry_date_skips_entries_without_a_date() {
-        let entries = vec![
-            entry("undated", None),
-            entry("dated", Some("2024-05-05T10:00:00Z")),
-        ];
-        assert_eq!(
-            newest_entry_date(&entries),
-            Some(datetime::parse("2024-05-05T10:00:00Z").unwrap())
-        );
-    }
-
-    #[test]
-    fn newest_entry_date_is_none_when_no_entry_is_dated() {
-        let entries = vec![entry("a", None), entry("b", None)];
-        assert_eq!(newest_entry_date(&entries), None);
-    }
 
     #[test]
     fn display_title_prefers_the_user_title() {
