@@ -68,6 +68,8 @@ pub fn run() {
             .with_target(false)
             .try_init(),
     );
+    #[cfg(target_os = "windows")]
+    desktop_notification::log_identity();
 
     let (activate_tx, activate_rx) = futures::channel::mpsc::unbounded();
     let instance = match single_instance::acquire(activate_tx) {

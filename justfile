@@ -27,7 +27,7 @@ install: build
 bundle:
     ./scripts/package-linux.sh
 
-# Build the static Windows executable
+# Build the static Windows executable and NSIS installer
 bundle-windows:
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1
 

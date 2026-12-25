@@ -2004,6 +2004,7 @@ dependencies = [
  "chrono",
  "clap",
  "directories",
+ "embed-resource",
  "feeds-core",
  "futures",
  "gpui-kit",
@@ -2014,6 +2015,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "windows-registry 0.6.1",
 ]
 
 [[package]]

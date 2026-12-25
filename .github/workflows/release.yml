@@ -67,15 +67,17 @@ jobs:
             crates/feeds-core
             crates/feeds-app
 
-      - name: Build static executable
+      - name: Build static executable and NSIS installer
         shell: pwsh
         run: ./scripts/package-windows.ps1
 
-      - name: Upload executable
+      - name: Upload Windows packages
         uses: actions/upload-artifact@v7
         with:
           name: packages-windows
-          path: dist/packages/feeds-*-windows-x64.exe
+          path: |
+            dist/packages/feeds-*-windows-x64.exe
+            dist/packages/feeds_*-setup.exe
           if-no-files-found: error
 
   publish:
