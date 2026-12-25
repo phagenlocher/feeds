@@ -256,15 +256,15 @@ mapped onto HLS (`feeds_core::tags::default_color_for_tag`)
 **When** `Feeds::ensure_tag_colors` runs
 **Then** a color is assigned to each missing tag
 **And** the `tag_colors` table is written when something changed
-**And** the GPUI service calls it when settings are read and after a feed's tags
-are updated
+**And** the GPUI service loads tag colours through `get_tag_colors` when the
+window opens and ensures colours after a feed's tags are updated
 
 **Scenario: a tag is renamed**
 **Given** an existing tag with a color
 **When** `Feeds::rename_tag` renames it
 **Then** the old name's color is carried over to the new name
-**And** the new tag keeps its existing color if it already has one; otherwise a
-default color is assigned
+**And** if the old name had no color, the new name keeps its existing color or
+receives a default color when it has none
 
 **Scenario: a tag is deleted**
 **Given** an existing tag with a color
@@ -473,28 +473,28 @@ CREATE TABLE tag_colors (tag TEXT PRIMARY KEY NOT NULL, color TEXT NOT NULL);
 ```
 
 Timestamps are stored as RFC 3339. Schema migrations are versioned with
-`PRAGMA user_version`. Version 2 adds `feeds.rate_limited_until` with
-`ALTER TABLE` when an older database is opened.
-
-The schema is created with `CREATE TABLE IF NOT EXISTS`, so opening an older
-database adds the missing tables. `Store::SCHEMA_VERSION` is written to the
-`user_version` pragma, but it gates no migration.
+`PRAGMA user_version`; `Store::SCHEMA_VERSION` is 2. Tables are created with
+`CREATE TABLE IF NOT EXISTS`, and opening a database whose `user_version` is
+below 2 runs the v2 migration, which adds `feeds.rate_limited_until` with
+`ALTER TABLE` and sets `user_version` to 2.
 
 Tags are plain names: `feed_tags` holds one row per tag name per feed, and the
 tag's color lives in `tag_colors`.
 
 #### Public API (`Store`)
 
-`add_feed`, `delete_feed`, `feed_exists`, `get_feeds(TagFilter)`,
-`get_visible_feeds(TagFilter)`, `get_feed_nodes(TagFilter)`, `get_feed`,
-`feed_count`,
-`has_feeds`, `has_due_feeds`, `set_feed_user_title`, `get_entries`, `entry_count`, `unread_count`,
+`add_feed`, `delete_feed`, `feed_exists`, `feed_count`, `has_feeds`,
+`get_feeds(TagFilter)`, `get_visible_feeds(TagFilter)`, `get_feed_nodes(TagFilter)`,
+`get_feed`, `set_feed_user_title`, `get_entries`, `entry_count`, `unread_count`,
 `set_entry_read`, `mark_all_as_read`, `prune_feed`, `get_tags`, `set_tag`,
 `delete_tag`, `tag_keys`, `rename_tag`, `delete_tag_globally`,
-`feeds_to_update`, `feed_update_state`, `apply_update`, `apply_not_modified`,
-`record_update_error`, `set_caching_info`, `get_setting`, `set_setting`,
-`delete_setting`, `get_tag_color`, `set_tag_color`, `delete_tag_color`,
-`all_tag_colors`.
+`feeds_to_update(scheduled, now)`, `feed_update_state`, `apply_update`,
+`record_update_error`, `record_rate_limit`, `apply_not_modified`,
+`set_caching_info`, `get_setting`, `set_setting`, `set_update_interval`,
+`save_settings`, `delete_setting`, `get_tag_color`, `set_tag_color`,
+`delete_tag_color`, `all_tag_colors`.
+
+`Feeds::has_due_feeds` checks whether `feeds_to_update(true, now)` is non-empty.
 
 `TagFilter` is `All | Untagged | Tags(Vec<String>)` (OR semantics for tags).
 

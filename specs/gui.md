@@ -312,7 +312,7 @@ confirms
 **Given** the search bar is visible
 **When** the user types a query
 **Then** all entry titles are matched with `feeds_core::fuzzy::find_matches` on
-the worker runtime on every input
+the GPUI background executor on every input
 **And** non-matching rows are hidden
 **And** feeds with no visible entries are hidden
 **And** stale results from an earlier query are discarded
@@ -423,6 +423,13 @@ rate-limited feeds in its result
 **Then** no desktop notification is shown
 **And** the status bar still reports the update result
 
+**Scenario: the Windows notification identity follows installer registration**
+**Given** the app runs on Windows
+**When** a desktop notification is shown
+**Then** it uses the AppUserModelID `com.phagenlocher.feeds` when the NSIS
+installer's registration exists for the current user
+**And** otherwise it uses `notify-rust`'s PowerShell fallback identity
+
 ### Theme
 
 **Scenario: the stored appearance is applied on startup**
@@ -531,6 +538,15 @@ notification layer is separate. The message is built by
 and `UpdateReport.feeds_with_new_entries`; notification delivery failures are
 logged as warnings and do not alter the status bar.
 
+On Windows, `desktop_notification.rs` checks whether the current user's
+registry contains the installer-registered
+`Software\Classes\AppUserModelId\com.phagenlocher.feeds` key. It passes that
+AppUserModelID to `notify-rust` only when the registration exists; development
+builds and the standalone executable leave it unset and use `notify-rust`'s
+PowerShell fallback identity. The installer's template
+(`crates/feeds-app/nsis/installer.nsi`) writes the key with display name and
+icon and removes it on uninstall. Startup logs which identity is in use.
+
 Spacing is compact and rem-based so it scales with zoom. `AppRoot` and each
 dialog set `line_height(relative(1.35))`; list rows override GPUI Kit's
 `ListItem` padding with `px_1p5()` and `py(rems(0.2))` and use `gap_1()`
@@ -569,15 +585,16 @@ UI code never calls `Feeds` directly.
 |---|---|
 | Load tree | `FeedService::tree(TagFilter)` → `Feeds::get_feed_nodes` |
 | Tag keys | `FeedService::tag_keys` |
+| Tag colours | `FeedService::tag_colors` (sync at startup) / `reload_tag_colors` |
 | Add/delete/rename feed | `FeedService::add_feed` / `delete_feed` / `rename_feed` |
 | Read state | `set_entry_read` / `mark_all_as_read` |
 | Prune | `prune_feed` |
-| Tags | `get_feed_tags` (via the node) / `set_feed_tags` / `rename_tag` / `delete_tag` / `get_tag_colors` / `set_tag_color` |
+| Tags | feed tags come on the tree node; `set_feed_tags` / `rename_tag` / `delete_tag` / `set_tag_color` |
 | Settings | `settings` / `save_settings` |
 | Discovery/update | `discover_feeds` / `update_feed` / `update_feeds` / `has_due_feeds` |
 | OPML | `export_opml` / `import_opml` |
 | Fuzzy filter | `feeds_core::fuzzy::find_matches` on the GPUI background executor |
-| File I/O | `std::fs` on the tokio runtime, only for paths from a GPUI prompt |
+| File I/O | `std::fs` on the GPUI background executor, only for paths from a GPUI prompt |
 
 Progress and completion for multi-feed updates arrive as `UpdateEvent`s on an
 mpsc channel owned by that invocation.
@@ -606,11 +623,15 @@ partial-ratio matching:
 |-------|---------|
 | `tree: Entity<ListState<TreeDelegate>>` | flattened feeds + entries |
 | `search: Entity<InputState>` | search query input |
-| `add_input` / `dialog_input` | Add Feed and shared text-dialog inputs |
+| `add_input` / `dialog_input` / `fetch_timeout_input` | Add Feed, shared text-dialog and Settings fetch-timeout inputs |
+| `add_dialog_open` / `dialog_kind` | Add Feed visibility and the active shared text dialog |
+| `choices` | discovered-feed selection dialog |
 | `tag_picker` / `manage_tags` | tag and manage-tag dialog content |
 | `color_picker` / `color_tag` | tag colour dialog |
-| `appearance_picker` | appearance selector in the Settings dialog |
-| `settings` | font size, update interval, appearance and notification preference |
+| `appearance_picker` / `appearance_pref` | appearance selector and current preference |
+| `notifications_enabled` | notification preference while editing Settings |
+| `settings` | font size, update interval, fetch timeout, appearance and notification preference |
+| `tags` | all tag names for the tag filter and Manage Tags dialog |
 | `tag_colors` | tag name to colour mapping, loaded separately from settings |
 | `tag_filter` / `show_tag_filter` | active tag filter and its toolbar visibility |
 | `search_state` | query, hidden set, highlight spans and generation |
